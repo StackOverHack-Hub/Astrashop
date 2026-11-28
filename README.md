@@ -62,7 +62,7 @@ Many shops run on one deployment. Everyone signs in with the campus Cognito acco
   The console loads separately, so students never download it.
 - **Storefront.**
   - Students pick a shop when there is more than one; the default shop comes first.
-  - Items show photos, or an initials label in the notebook style when there is none.
+  - Items show uploaded photos first. Recognized supplies and marketplace offers use locally bundled reference photos when no upload is available. Both areas use the same responsive image cards. References are labeled **Reference photo**; confirm the actual item and its condition with the shop or seller. Unknown products keep a photo-needed marker. Photo sources and licenses are available from **Image credits** in the footer.
   - Every item has its own page at `#item/<shop>/<item>`. It's a plain link, so it can be shared, and on phones the price and **Reserve** stay pinned to the bottom of the screen.
   - Searching also shows matching offers **From students** in the marketplace.
   - Pickup passes come from the student's account, so they follow the student to any device.
@@ -179,7 +179,18 @@ To test concurrent buyer and seller flows, dependency outages, and recovery in d
 ./scripts/stress-local.sh
 ```
 
-This command leaves the normal local app and its data in place. It saves reports in `artifacts/` and removes its own test containers and volumes. See the [recorded local results](docs/campus-marketplace/STRESS-TEST.md).
+With the lightweight API and frontend running, check account isolation, item error recovery, keyboard focus, larger text, and sticky pickup passes:
+
+```bash
+python3 -m venv /tmp/astrashop-ui-tests
+/tmp/astrashop-ui-tests/bin/pip install playwright==1.65.2
+/tmp/astrashop-ui-tests/bin/playwright install chromium
+/tmp/astrashop-ui-tests/bin/python scripts/test-ui-regressions.py
+```
+
+These checks use local demo sign-in and intercepted race responses. They do not create server records. Use `--url` to select another local app and `--output` to choose the report folder. CI runs these browser regressions as well as the unit, integration, build, and container checks.
+
+The stress command leaves the normal local app and its data in place. It saves reports in `artifacts/` and removes its own test containers and volumes. See the [recorded local results](docs/campus-marketplace/STRESS-TEST.md).
 
 CI (`.github/workflows/ci.yml`) runs the backend and client tests, frontend build, local service integration tests, Docker flow and recovery checks, and `cfn-lint` on both templates.
 

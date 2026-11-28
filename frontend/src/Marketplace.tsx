@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   categories, conditions, demoIdentity, demoMode, marketplaceAccount, MarketError, marketRequest, readListingDraft, storeListingDraft, setDemoIdentity,
   signedIn, signOut, startSignIn, type DemoIdentity, type Kind,
@@ -6,6 +6,7 @@ import {
 } from './marketplace-api';
 import { ListingCard, listingHref, messageOf, Notice, useActiveView, usePage, useResource } from './marketplace-ui';
 import { ExchangePanel, ListingDetail, ProfileEditor, SellerDirectory, SellerDetail } from './marketplace-community-ui';
+import { PageHeader } from './PageHeader';
 
 type View = 'browse' | 'mine' | 'inbox' | 'sellers' | 'profile' | 'saved';
 type Area = 'buying' | 'selling';
@@ -246,6 +247,7 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
   const [editor, setEditor] = useState<OwnedListing | 'new'>();
   const [action, setAction] = useState<{ type: 'contact' | 'report'; listing: Listing }>();
   const [thread, setThread] = useState<Thread>();
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [editor, action, thread]);
   const area: Area = !detail && (editor || view === 'mine') ? 'selling' : 'buying';
   const sharedView = !detail && !editor && !action && ['inbox', 'profile'].includes(view);
   const [status, setStatus] = useState('');
@@ -549,8 +551,8 @@ export function Marketplace() {
   }
   return (
     <>
-      <header className="market-heading page-header page-header-split">
-        <div><h1 className="page-title">Campus marketplace</h1><p className="hint">Buy, sell, or offer a hand to another student.</p></div>
+      <PageHeader className="market-heading" eyebrow="Student exchange" title="Campus marketplace"
+        description="Buy and sell items, offer services, and help other students.">
         {demoMode ? (
           <label>Local demo account<select className="field-control" id="market-demo" value={demo} onChange={(event) => {
             const identity = event.target.value as DemoIdentity;
@@ -563,7 +565,7 @@ export function Marketplace() {
           </select></label>
         ) : <button type="button" className="text-button" disabled={authenticating}
           onClick={member && signedIn() ? logout : login}>{authenticating ? 'Please wait…' : member && signedIn() ? 'Sign out' : 'Campus sign-in'}</button>}
-      </header>
+      </PageHeader>
       <Notice error={error} />
       <Workspace key={demoMode ? demo : String(member)} member={member} login={login} />
     </>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Rupees } from './Rupees';
+import { ProductImage } from './ProductImage';
 import {
   categories, conditions, marketRequest, type Exchange, type Listing, type ListingComment, type ListingDetails,
   type OwnProfile, type SellerProfile, type SellerReview,
@@ -74,6 +75,7 @@ export function SellerDirectory() {
       {page.data?.entries.length === 0 && <p className="hint">No public profiles yet.</p>}
       <div className="sheet market-grid" aria-busy={page.busy}>
         {page.data?.entries.map((profile) => <article key={profile.id} className="market-card">
+          <span className="seller-avatar seller-avatar-large" aria-hidden="true">{profile.name.slice(0, 1)}</span>
           <h3><SellerLink seller={profile} fallback="Campus seller" /></h3>
           {profile.programme && <p className="hint">{profile.programme}</p>}
           {profile.about && <p className="market-card-description">{profile.about}</p>}
@@ -104,6 +106,7 @@ export function SellerDetail({ id, member, profile: ownProfile, login, contact }
       {profile.busy && !seller && <p role="status">Loading profile…</p>}
       {seller && <>
         <section className="panel market-panel market-seller" aria-labelledby="seller-name">
+          <span className="seller-avatar seller-avatar-large" aria-hidden="true">{seller.name.slice(0, 1)}</span>
           <h2 id="seller-name">{seller.name}</h2>
           {seller.programme && <p className="hint">{seller.programme}</p>}
           <Reputation profile={seller} />
@@ -252,6 +255,8 @@ export function ListingDetail({ id, member, login, profile, editProfile, action 
       {resource.busy && !listing && <p role="status">Loading listing…</p>}
       {listing && <>
         <article className="panel market-panel market-listing-detail">
+          <ProductImage name={listing.title} kind={listing.kind} className="item-photo" large />
+          <div className="listing-details-content">
           <p className="market-kind">{categories[listing.kind]}</p>
           <h2>{listing.title}</h2>
           <p className="price">{listing.pricePaise ? <Rupees value={listing.pricePaise / 100} /> : 'Free'}</p>
@@ -279,6 +284,7 @@ export function ListingDetail({ id, member, login, profile, editProfile, action 
               onClick={() => member ? action('report', listing) : login()}>Report listing</button>}
           </div>
           {saved.error && <button type="button" className="text-button" onClick={() => void saved.refresh()}>Retry saved status</button>}
+          </div>
         </article>
         <ListingComments listing={listing} member={member} login={login} profile={profile} editProfile={editProfile} />
       </>}

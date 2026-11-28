@@ -8,7 +8,9 @@ import { age, until } from './format';
 import { demoIdentity, demoMode, marketRequest, setDemoIdentity, signedIn, signOut, startSignIn, type DemoIdentity } from './marketplace-api';
 import { listingHref, messageOf, More, Notice, usePage } from './marketplace-ui';
 import { Rupees } from './Rupees';
+import { ProductImage } from './ProductImage';
 import { Shop } from './Shop';
+import { PageHeader } from './PageHeader';
 
 type Section = 'counter' | 'catalog' | 'staff' | 'activity' | 'moderation' | 'shops';
 const sectionNames: Record<Section, string> = {
@@ -101,7 +103,8 @@ function PhotoField({ item, shopId, onSaved }: { item: Item; shopId: string; onS
   };
   return (
     <div className="photo-field">
-      {item.photoUrl ? <img src={item.photoUrl} alt={`Current photo of ${item.name}`} /> : <p className="hint">No photo yet. Students see the item’s initials instead.</p>}
+      <ProductImage name={item.name} photoUrl={item.photoUrl} className="photo-field-preview" />
+      {!item.photoUrl && <p className="hint">Add a photo of your actual item. A matching reference photo is shown when available.</p>}
       <label className="text-button">{state.busy ? 'Uploading…' : item.photoUrl ? 'Replace photo' : 'Add a photo'}
         <input type="file" accept="image/*" className="visually-hidden" disabled={state.busy}
           onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void save(() => resizePhoto(file)); }} />
@@ -190,8 +193,8 @@ function CatalogSection({ shop }: { shop: Membership }) {
           <li key={item.id}>
             {editing === item.id ? <ItemForm item={item} shopId={shop.shopId} onDone={done} onPhoto={put} /> : (
               <div className="admin-row">
-                {item.photoUrl ? <img className="admin-thumb" src={item.photoUrl} alt="" /> : <span className="admin-thumb is-blank" aria-hidden="true" />}
-                <div>
+                <ProductImage name={item.name} photoUrl={item.photoUrl} className="admin-thumb" decorative />
+                <div className="admin-item-summary">
                   <p className="admin-name">{item.name}{item.active === false && <span className="tag">Off sale</span>}</p>
                   <p className="hint">{[item.course, `${item.stock} on the shelf`, item.pickupWindow].filter(Boolean).join(' · ')}</p>
                 </div>
@@ -509,11 +512,7 @@ export default function Admin() {
   const section = available.includes(route.section) ? route.section : 'counter';
   return (
     <>
-      <header className="page-header page-header-split">
-        <div>
-          <h1 className="page-title">Shop admin</h1>
-          <p className="hint">{shop ? <>{shop.name}, you’re {shop.role === 'owner' ? 'an owner' : 'staff'}{shop.status === 'suspended' && '. This shop is suspended: it takes no new reservations, and its catalog and staff can’t be changed until Astrashop restores it'}.</> : 'Run the counter, the catalog and your team.'}</p>
-        </div>
+      <PageHeader eyebrow="Shop management" title="Shop admin" description={shop ? <>{shop.name}, you’re {shop.role === 'owner' ? 'an owner' : 'staff'}{shop.status === 'suspended' && '. This shop is suspended: it takes no new reservations, and its catalog and staff can’t be changed until Astrashop restores it'}.</> : 'Manage your counter, catalog, and team.'}>
         <div className="admin-account">
           {shops.length > 1 && (
             <label>Shop
@@ -525,14 +524,14 @@ export default function Admin() {
           )}
           <AccountControl />
         </div>
-      </header>
+      </PageHeader>
       <Notice error={me.error} />
       {available.length > 1 && (
         <nav className="text-tabs admin-tabs" aria-label="Shop admin sections">
           {available.map((name) => <a key={name} href={`#admin/${name}`} aria-current={name === section ? 'page' : undefined}>{sectionNames[name]}</a>)}
         </nav>
       )}
-      {section === 'counter' && <Shop shop={shop && { shopId: shop.shopId, name: shop.name }} />}
+      {section === 'counter' && <Shop accountManaged shop={shop && { shopId: shop.shopId, name: shop.name }} />}
       {section === 'catalog' && shop && <CatalogSection key={shop.shopId} shop={shop} />}
       {section === 'staff' && shop && me.data && <StaffSection key={shop.shopId} shop={shop} me={me.data} onShopChanged={refreshMe} />}
       {section === 'activity' && shop && me.data && <ActivitySection key={shop.shopId} shop={shop} me={me.data} />}
