@@ -5,7 +5,7 @@ import {
 } from '../marketplace-api';
 import { BrandMark } from './Icons';
 
-export type Screen = 'student' | 'marketplace' | 'admin';
+export type Screen = 'student' | 'marketplace' | 'admin' | 'credits';
 
 const demoLabels: Record<Exclude<DemoIdentity, ''>, string> = {
   asha: 'Asha (Student)',

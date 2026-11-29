@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StatusBadge } from './components/StatusBadge';
+import { ProductImage } from './ProductImage';
 import { Rupees } from './Rupees';
 import { categories, conditions, marketRequest, type Listing, type Page, type SellerIdentity } from './marketplace-api';
 
@@ -66,6 +67,9 @@ export function ListingCard({ listing, featured = false, children }: { listing: 
   const isFavor = listing.kind === 'favor';
   return (
     <article className={`market-card kind-${listing.kind}${featured ? ' is-featured' : ''}`}>
+      <a className="offer-photo-link" href={listingHref(listing.id)} tabIndex={-1} aria-hidden="true">
+        <ProductImage name={listing.title} kind={listing.kind} decorative />
+      </a>
       <div className="market-card-top">
         <StatusBadge tone={isFavor ? 'active' : isItem ? 'neutral' : 'pending'}>
           {categories[listing.kind]}
@@ -91,7 +95,10 @@ export function ListingCard({ listing, featured = false, children }: { listing: 
       )}
 
       <div className="market-card-meta">
-        <p className="market-byline">By <SellerLink seller={listing.seller} fallback="Campus seller" /></p>
+        <p className="market-byline">
+          <span className="seller-avatar" aria-hidden="true">{listing.seller?.name.slice(0, 1) || 'S'}</span>
+          <SellerLink seller={listing.seller} fallback="Campus seller" />
+        </p>
         <p className="hint">{listing.meetup} · <time dateTime={listing.createdAt}>{shortDate.format(new Date(listing.createdAt))}</time></p>
       </div>
 

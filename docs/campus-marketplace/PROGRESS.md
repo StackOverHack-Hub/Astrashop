@@ -59,3 +59,27 @@ Buying now contains browsing, sellers, and saved offers. Selling has its own lis
 All page templates and their main populated, empty, guest, and missing-record states were checked in Chrome at desktop and mobile widths. Further checks at 320 pixels found a supplies price overlap with Reserve another. The narrow layout now puts that action below the price. Wider layouts retain their compact row. Error panels, category badges, and the optional profile label also use consistent spacing.
 
 The final build and all seven client tests passed. The Docker preview is running locally with the rebuilt UI. See [responsive UI checks](UI-CHECKS.md) for the page matrix and browser limits.
+
+## Creative storefront refinement — 28 November 2026
+
+The UI now uses the Campus supply club design. The storefront has a blue welcome panel, a new brand mark, local stationery artwork, and clear links to the catalog and marketplace. Product and listing cards use category illustrations. Uploaded item photos remain in place. Buying and Selling have distinct selected colors. Seller profiles, forms, messages, passes, and shop admin pages share the updated design tokens.
+
+Mobile layouts use a shorter marketplace header and compact filters. The catalog price column now keeps its full content width. Long reservation buttons can wrap, and the row grows with them. This avoids price collisions near the tablet breakpoint. Repeated page fades were removed so navigation keeps stable text contrast.
+
+See the [design direction](../design/ui-references.md) and [browser checks](UI-CHECKS.md) for details. All work stays local.
+
+## Professional design and page continuity — 28 November 2026
+
+The storefront, marketplace, and shop console now use one page-header component and a restrained blue and neutral palette. The same type scale, controls, borders, and spacing apply across these areas. Compact category icons replace the large decorative artwork. Shop items retain uploaded photos. Missing-photo markers take less space. The counter uses the account control in the shared page header.
+
+The navigation bar stays visible while scrolling. Main route changes and marketplace forms return to the start of their view. Back and Forward preserve the catalog anchor below the navigation bar. The keyboard skip link stays above the header and moves focus to the main content.
+
+The browser checks covered desktop, mobile, and narrow tablet layouts. Prices and reservation actions fit at 320 and 992 pixels. The production build and all eight client tests passed. The local Docker preview includes the final design.
+
+## Product photographs and shared image cards — 28 November 2026
+
+The 12-item sample catalog and three marketplace offers now show product or service reference photographs. The application bundles 12 licensed photo subjects in two responsive sizes. Reference photos have a visible label. Shop uploads take priority. Unknown product names keep a photo-needed marker instead of an unrelated image.
+
+One image component serves catalog cards, shop details, marketplace cards and details, admin thumbnails, and photo previews. Cards use a 4:3 image frame and common heading sizes, padding, borders, and corners. Object photos fit inside the frame. Service scenes fill it. Images load lazily outside detail views. Failed images fall back without leaving a broken image or changing the frame size.
+
+The footer links to the source and license credits. See [photo credits](../design/product-photo-credits.md) and [browser checks](UI-CHECKS.md). All 13 client tests and the production build passed. The local Docker preview was rebuilt. The photos use the application's own origin and need no external image host or AWS setting.

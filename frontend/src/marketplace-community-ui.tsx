@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftIcon } from './components/Icons';
 import { StatusBadge } from './components/StatusBadge';
+import { ProductImage } from './ProductImage';
 import { Rupees } from './Rupees';
 import {
   categories, conditions, marketRequest, type Exchange, type Listing, type ListingComment, type ListingDetails,
@@ -86,8 +87,13 @@ export function SellerDirectory() {
       <div className="market-grid" aria-busy={page.busy}>
         {page.data?.entries.map((profile) => (
           <article key={profile.id} className="market-card seller-card">
-            <h3 className="market-card-title"><SellerLink seller={profile} fallback="Campus seller" /></h3>
-            {profile.programme && <p className="hint">{profile.programme}</p>}
+            <div className="seller-card-head">
+              <span className="seller-avatar seller-avatar-large" aria-hidden="true">{profile.name.slice(0, 1)}</span>
+              <div>
+                <h3 className="market-card-title"><SellerLink seller={profile} fallback="Campus seller" /></h3>
+                {profile.programme && <p className="hint">{profile.programme}</p>}
+              </div>
+            </div>
             {profile.about && <p className="market-card-description">{profile.about}</p>}
             <div className="market-card-meta">
               <Reputation profile={profile} />
@@ -128,9 +134,14 @@ export function SellerDetail({ id, member, profile: ownProfile, login, contact }
         <div className="market-detail-layout">
           <div className="market-detail-side">
             <section className="panel market-seller" aria-labelledby="seller-name">
-              <p className="section-kicker">Campus seller</p>
-              <h2 id="seller-name" className="detail-title">{seller.name}</h2>
-              {seller.programme && <p className="hint">{seller.programme}</p>}
+              <div className="seller-card-head">
+                <span className="seller-avatar seller-avatar-large" aria-hidden="true">{seller.name.slice(0, 1)}</span>
+                <div>
+                  <p className="section-kicker">Campus seller</p>
+                  <h2 id="seller-name" className="detail-title">{seller.name}</h2>
+                  {seller.programme && <p className="hint">{seller.programme}</p>}
+                </div>
+              </div>
               <Reputation profile={seller} />
               <h3>About</h3>
               <p className="market-description">{seller.about || 'This seller has not added an introduction yet.'}</p>
@@ -305,6 +316,7 @@ export function ListingDetail({ id, member, login, profile, editProfile, action 
       {listing && (
         <div className="market-detail-layout">
           <article className="panel market-listing-detail">
+            <ProductImage name={listing.title} kind={listing.kind} className="item-detail-photo" large />
             <div className="market-card-top">
               <StatusBadge tone={listing.kind === 'favor' ? 'active' : listing.kind === 'item' ? 'neutral' : 'pending'}>
                 {categories[listing.kind]}

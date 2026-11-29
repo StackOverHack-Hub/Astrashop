@@ -52,7 +52,7 @@ function useCounterItems(counter?: Counter): Catalog {
 }
 
 // Staff open their shop's counter with their own account; the shops come from GET /me.
-function CounterSignIn({ open, busy }: { open: (counter: Counter) => void; busy: boolean }) {
+function CounterSignIn({ open, busy, accountManaged }: { open: (counter: Counter) => void; busy: boolean; accountManaged: boolean }) {
   const [session, setSession] = useState(0);
   const [me, setMe] = useState<Me>();
   const [error, setError] = useState('');
@@ -75,7 +75,9 @@ function CounterSignIn({ open, busy }: { open: (counter: Counter) => void; busy:
         <p className="section-kicker">Account access</p>
         <h2 id="staff-heading">Staff sign-in</h2>
       </div>
-      {demoMode ? (
+      {accountManaged ? (
+        <p className="hint">Use the account menu above to sign in as shop staff.</p>
+      ) : demoMode ? (
         <label className="stack-label">Local demo account
           <select className="field-control" value={demoIdentity()} onChange={(event) => setDemoIdentity(event.target.value as DemoIdentity)}>
             <option value="">Choose an account</option>
@@ -101,7 +103,7 @@ function CounterSignIn({ open, busy }: { open: (counter: Counter) => void; busy:
 }
 
 // `shop` is the shop chosen in the admin console; the counter opens it directly.
-export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
+export function Shop({ shop, accountManaged = false }: { shop?: { shopId: string; name: string }; accountManaged?: boolean }) {
   const [counter, setCounter] = useState(readCounter);
   const catalog = useCounterItems(counter);
   const [entry, setEntry] = useState('');
@@ -138,6 +140,7 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
   }
 
   function report(error: unknown, used = counter) {
+    if (error instanceof ApiError && error.code === 'SESSION_CHANGED') return;
     const account = used && 'shopId' in used;
     if (error instanceof ApiError && error.status === 401) {
       signOut();
@@ -292,7 +295,7 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
 
       {!unlocked ? (
         <div className="counter-auth-grid">
-          <CounterSignIn busy={loading} open={(candidate) => void loadHolds(candidate)} />
+          <CounterSignIn accountManaged={accountManaged} busy={loading} open={(candidate) => void loadHolds(candidate)} />
           <form className="panel stack-form" onSubmit={(event) => {
             event.preventDefault();
             void loadHolds({ key: entry });

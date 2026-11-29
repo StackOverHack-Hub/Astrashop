@@ -1,5 +1,5 @@
 import { runtime } from './runtime';
-import { accessToken } from './marketplace-api';
+import { accessToken, marketplaceAccount } from './marketplace-api';
 
 export type Item = {
   id: string;
@@ -72,24 +72,33 @@ class NetworkError extends Error {}
 const baseUrl = (runtime.apiUrl ?? import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8787' : ''))
   .trim().replace(/\/+$/, '');
 
-async function request<T>(path: string, { method = 'GET', body, counter, signedIn = false }: {
+async function request<T>(path: string, { method = 'GET', body, counter, signedIn = false, signal, account = marketplaceAccount() }: {
   method?: 'GET' | 'POST' | 'PUT';
   body?: object;
   counter?: Counter;
   signedIn?: boolean;
+  signal?: AbortSignal;
+  account?: string;
 } = {}): Promise<T> {
   if (!baseUrl) throw new Error('Set VITE_API_URL to the deployed API URL and rebuild.');
+  const authenticated = signedIn || Boolean(counter && 'shopId' in counter);
+  const checkSession = () => {
+    signal?.throwIfAborted();
+    if (authenticated && marketplaceAccount() !== account) throw new ApiError(401, 'Your account changed. Try again.', 'SESSION_CHANGED');
+  };
+  checkSession();
 
   const headers = new Headers();
   if (body !== undefined) headers.set('content-type', 'application/json');
   if (counter && 'key' in counter) headers.set('x-shop-key', counter.key);
-  if (signedIn || (counter && 'shopId' in counter)) {
+  if (authenticated) {
     try {
       headers.set('authorization', `Bearer ${await accessToken()}`);
     } catch (error) {
       throw new ApiError(401, (error as Error).message);
     }
   }
+  checkSession();
 
   let response: Response;
   try {
@@ -97,23 +106,30 @@ async function request<T>(path: string, { method = 'GET', body, counter, signedI
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(12_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000),
     });
   } catch {
+    checkSession();
     throw new NetworkError('Could not reach Astrashop. Check your connection and try again.');
   }
+  checkSession();
 
   if (!response.ok) {
     const data = await response.json().catch(() => undefined);
+    checkSession();
     const message = typeof data?.error === 'string' ? data.error : `Request failed (${response.status}).`;
     throw new ApiError(response.status, message, typeof data?.code === 'string' ? data.code : undefined);
   }
 
+  let data: T;
   try {
-    return await response.json() as T;
+    data = await response.json() as T;
   } catch {
+    checkSession();
     throw new NetworkError('The response was incomplete. Try again.');
   }
+  checkSession();
+  return data;
 }
 
 // The pilot key opens the original /shop routes; an account opens /shops/{its shop}.
@@ -123,18 +139,19 @@ const counterPath = (counter: Counter, path: string) =>
 export const getItems = () => request<Item[]>('/items');
 export const getShops = () => request<ShopInfo[]>('/shops');
 export const getShopItems = (shopId: string) => request<Item[]>(`/shops/${encodeURIComponent(shopId)}/items`);
-export const getMyReservations = () => request<MyReservation[]>('/me/reservations', { signedIn: true });
+export const getMyReservations = (signal?: AbortSignal) => request<MyReservation[]>('/me/reservations', { signedIn: true, signal });
 export const getMe = () => request<Me>('/me', { signedIn: true });
-export const getReservation = (id: string) => request<Reservation>(`/reservations/${encodeURIComponent(id)}`);
+export const getReservation = (id: string, signal?: AbortSignal) => request<Reservation>(`/reservations/${encodeURIComponent(id)}`, { signal });
 export const getShopReservations = (counter: Counter) => request<Reservation[]>(counterPath(counter, '/reservations'), { counter });
 export const getShopStats = (counter: Counter) => request<ShopStats>(counterPath(counter, '/stats'), { counter });
 
-export async function reserveItem(id: string, itemId: string) {
+export async function reserveItem(id: string, itemId: string, signal?: AbortSignal) {
   const body = { id, itemId };
+  const account = marketplaceAccount();
   const backoff = [250, 750];
   for (let retry = 0; ; retry += 1) {
     try {
-      return await request<Reservation>('/reservations', { method: 'POST', body, signedIn: true });
+      return await request<Reservation>('/reservations', { method: 'POST', body, signedIn: true, signal, account });
     } catch (error) {
       // 429 = API Gateway throttling: the same id may already hold a unit, so retry rather than give up.
       const retryable = error instanceof NetworkError || (error instanceof ApiError && (error.status >= 500 || error.status === 429));

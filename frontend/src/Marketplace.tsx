@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { SearchIcon } from './components/Icons';
 import { StatusBadge } from './components/StatusBadge';
 import {
@@ -283,6 +283,7 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
   const [editor, setEditor] = useState<OwnedListing | 'new'>();
   const [action, setAction] = useState<{ type: 'contact' | 'report'; listing: Listing }>();
   const [thread, setThread] = useState<Thread>();
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [editor, action, thread]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);

@@ -56,3 +56,70 @@ These were local Chrome checks with sample accounts and stock. They did not test
 ## Build checks
 
 The final TypeScript check, production frontend build, and all seven client tests passed. The local Docker image was rebuilt and started with Compose health checks. Backend behavior was unchanged by this UI refinement. See [stress test results](STRESS-TEST.md) for the earlier concurrent buyer and seller checks.
+
+## Creative design verification — 28 November 2026
+
+The Campus supply club design was checked in the in-app browser against the local Docker stack. Desktop checks used 1440 CSS pixels. Mobile checks used 390 pixels, with further checks at 320 pixels. The tight catalog layout was checked at 992 and 1024 pixels. The browser returned to its normal size after testing.
+
+| Area | Coverage |
+| --- | --- |
+| Storefront | Welcome panel, both main links, search, course filters, catalog, empty search, and empty passes |
+| Product cards | Local illustrations, prices, stock, and Reserve another at desktop, phone, and tablet widths |
+| Shop item | Item details, pickup facts, sticky mobile action, successful reservation, and pickup pass |
+| Marketplace | Buying and Selling states, guest sign-in panel, saved offers, seller directory, and public seller profile |
+| Listing | Category artwork, service details, public comments, and listing form |
+| Account | Profile editor, inbox roles, and a completed seller conversation |
+| Shop console | Counter, catalog, staff, activity, moderation, and platform Shops pages at desktop and mobile widths |
+
+The browser checks found a narrow price cell beside Reserve another near the tablet breakpoint. Prices and buttons now share a flex row that can wrap. The final checks confirmed that both fit at 992, 390, and 320 pixels. The button moves below the price when there is not enough room. Stock text stays below the action row. No horizontal page overflow remained in those checks.
+
+The final mobile marketplace uses a shorter header and compact filters. The Buying state keeps a solid blue background while navigation changes. The storefront no longer fades each time a student returns to it.
+
+Two local sample items were reserved through the UI. Their pickup passes appeared with the correct item and code. No real payment was made. Existing local messages and reviews remained available.
+
+Key text color pairs were measured at 5.37:1 or higher. White on the action blue measures 6.76:1. Muted text on white measures 5.87:1. Keyboard focus remains visible, and the decorative artwork is hidden from assistive technology.
+
+Local dependencies timed out during the last checks. Restarting only Astrashop's app, DynamoDB Local, and Redis restored readiness. The final storefront loaded all 12 items without an error notice. All data volumes were kept.
+
+The production frontend build and all eight client tests passed. The Docker image includes the final layout. Backend code and cloud resources were unchanged by this design work.
+
+## Professional design continuity — 28 November 2026
+
+The final design was checked in the in-app browser at 1280, 390, and 320 CSS pixels. Catalog controls were also checked at 992 pixels. The browser returned to its normal viewport after testing.
+
+The storefront, marketplace, and shop console share the same page-header component. At 1280 pixels, their main titles use the same 42.24-pixel type size. At 390 pixels, they use 30.4 pixels. The shared navigation bar is 77 pixels high on desktop and about 106 pixels high on phones.
+
+| Area | Checks |
+| --- | --- |
+| Storefront | Shared header, catalog link, search, product cards, empty passes, and item details |
+| Marketplace | Buying, guest and member Selling, saved offers, sellers, and public seller profile |
+| Focused views | Listing details, contact form, listing editor, profile editor, inbox, and conversation |
+| Shop console | Catalog on desktop and mobile; counter, staff, and activity on mobile; moderation and platform Shops at narrow widths |
+| Price layout | Full price and Reserve another button fit at 320 and 992 pixels |
+| Account control | The counter shows one local account selector in the page header |
+
+The sticky navigation revealed an old scroll position when changing areas. Main route changes now start at the top. Contact forms, listing editors, and conversations also start at the top. A browser check confirmed `scrollY: 0` for these transitions.
+
+Back from the marketplace to the catalog link now restores the catalog below the sticky header. At 390 pixels, the catalog heading starts about 128 pixels from the top, below the 106-pixel navigation bar. Forward returns to the marketplace at the top.
+
+The keyboard skip link was checked above the sticky header. Enter moved focus to `main` without changing the hash. No horizontal overflow remained in the final recorded page checks.
+
+Text contrast checks measured 6.92:1 for white on blue, 8.96:1 for the selected blue text on its pale background, 5.93:1 for muted text on white, and 13.15:1 for body text on the page background. The production build and all eight client tests passed. The preview stays local.
+
+## Product photo checks — 28 November 2026
+
+The local Docker build was checked in the in-app browser at 1280, 992, 390, and 320 CSS pixels. The viewport override was cleared after testing.
+
+| Area | Evidence |
+| --- | --- |
+| Store catalog | Real reference photos replace all current sample placeholders. Frames keep a 4:3 ratio. Prices and reservation controls fit at 992 pixels. |
+| Shop details | The calculator stays fully visible with `object-fit: contain`. The 320-pixel page has no horizontal overflow. The pickup action remains available. |
+| Marketplace | All three reference photos load on mobile. At 390 pixels, each image is 356 × 267 pixels. Card headings use the same 18.4-pixel size as shop cards. |
+| Offer details | The photo and details use two columns on desktop and one column on mobile. Contact, save, and report actions fit. |
+| Admin catalog | Thumbnails are 56 × 42 pixels on desktop and mobile. An inherited flex rule that enlarged them was fixed. The mobile editor preview is 192 × 144 pixels. |
+| Credits | All 12 small photo copies load. Source and license links are present. An inherited panel margin was removed; the desktop columns now start at the same height. The page fits at 320 pixels. |
+| Image failure | Paper photo URLs were blocked temporarily through browser developer controls. The frame stayed the same size and showed “Photo unavailable,” with no broken image remaining. Blocking and cache overrides were removed, then normal loading was restored. |
+
+All final recorded layouts had no horizontal overflow. No console errors were recorded at the end of the checks. Guest mode was restored. No catalog values or offers were changed by these checks.
+
+All 13 client tests passed. The five photo tests cover responsive JPEG dimensions and attribution, the full sample catalog mapping, upload priority, reference disclosure with local sources, and unknown-name behavior. The production frontend build passed through the Docker rebuild. Backend behavior was outside this visual change.

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, getMyReservations, getReservation, reserveItem, type Item, type Reservation } from './api';
-import { CategoryPlaceholder } from './components/CategoryPlaceholder';
 import { ArrowLeftIcon, PassIcon, SearchIcon } from './components/Icons';
 import { StatusBadge, type BadgeTone } from './components/StatusBadge';
 import { age, availability, groupCode, until } from './format';
@@ -9,6 +8,7 @@ import {
   type DemoIdentity, type Listing, type Page,
 } from './marketplace-api';
 import { ListingCard } from './marketplace-ui';
+import { ProductImage } from './ProductImage';
 import type { Catalog, Shops } from './main';
 import { Rupees } from './Rupees';
 
@@ -21,17 +21,22 @@ type Attempt = {
   reservation?: Reservation;
 };
 
-// Passes are kept per account, so on a shared phone nobody sees another student's pickup codes.
-// Signed out keeps the original key, so holds made before sign-in existed still show.
-const storageKey = () => {
-  const account = marketplaceAccount();
-  return account === 'guest' ? 'astrashop.reservations' : `astrashop.reservations.${account}`;
-};
+// Old arrays did not record which account owned their responses. Discard those
+// caches; the account endpoint restores its passes without trusting old codes.
+const storageKey = (account: string) => account === 'guest' ? 'astrashop.reservations' : `astrashop.reservations.${account}`;
+type SessionScope = { account: string; controller: AbortController };
+const newScope = (): SessionScope => ({ account: marketplaceAccount(), controller: new AbortController() });
 const statusLabel = { HELD: 'Ready at the counter', COLLECTED: 'Collected', RELEASED: 'Released by the shop', EXPIRED: 'Expired' };
 
 function restoreAttempts(): Attempt[] {
   try {
-    const records = JSON.parse(localStorage.getItem(storageKey()) ?? '[]');
+    const account = marketplaceAccount();
+    const stored = JSON.parse(localStorage.getItem(storageKey(account)) ?? 'null');
+    if (stored?.version !== 2 || stored.account !== account) {
+      localStorage.removeItem(storageKey(account));
+      return [];
+    }
+    const records = stored.attempts;
     return Array.isArray(records) ? records.filter((record) => (
       typeof record?.id === 'string' && typeof record.itemId === 'string' && typeof record.itemName === 'string' &&
       typeof record.pickupWindow === 'string' && (!record.reservation || (
@@ -45,8 +50,14 @@ function restoreAttempts(): Attempt[] {
 
 // #item/<shop>/<item> opens one item's page; it is a plain link, so it can be shared.
 function readItemRoute() {
-  const match = window.location.hash.match(/^#item\/([^/]+)\/([^/]+)$/);
-  return match ? { shopId: decodeURIComponent(match[1]), itemId: decodeURIComponent(match[2]) } : undefined;
+  const hash = window.location.hash;
+  if (!/^#item(?:\/|$)/.test(hash)) return undefined;
+  const match = hash.match(/^#item\/([^/]+)\/([^/]+)$/);
+  try {
+    return match ? { shopId: decodeURIComponent(match[1]), itemId: decodeURIComponent(match[2]) } : { invalid: true as const };
+  } catch {
+    return { invalid: true as const };
+  }
 }
 const itemHref = (item: Item, shopId: string) => `#item/${encodeURIComponent(item.shopId ?? (shopId || '-'))}/${encodeURIComponent(item.id)}`;
 
@@ -54,10 +65,16 @@ const stockTone = (level: 'in' | 'low' | 'out'): BadgeTone =>
   level === 'in' ? 'available' : level === 'low' ? 'limited' : 'unavailable';
 
 function Photo({ item, size = 'card' }: { item: Item; size?: 'card' | 'detail' }) {
-  const className = size === 'detail' ? 'item-detail-photo' : 'product-photo';
-  return item.photoUrl
-    ? <img className={className} src={item.photoUrl} alt={item.name} loading={size === 'detail' ? 'eager' : 'lazy'} decoding="async" />
-    : <CategoryPlaceholder name={item.name} course={item.course} size={size} />;
+  const large = size === 'detail';
+  return (
+    <ProductImage
+      name={item.name}
+      photoUrl={item.photoUrl}
+      className={large ? 'item-detail-photo' : 'product-photo'}
+      large={large}
+      decorative={!large}
+    />
+  );
 }
 
 // Marketplace offers that match the search, so a student sees second-hand options next to the shop's.
@@ -91,8 +108,14 @@ function FromStudents({ search }: { search: string }) {
 // Shown when a signed-out student taps Reserve: holds belong to an account so one person can't hold a whole shelf.
 function SignInPrompt() {
   const [error, setError] = useState('');
+  const prompt = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const control = prompt.current?.querySelector<HTMLSelectElement | HTMLButtonElement>('select, button');
+    control?.focus({ preventScroll: true });
+    prompt.current?.scrollIntoView({ block: 'center' });
+  }, []);
   return (
-    <div className="notice notice-info sign-in-prompt" role="status">
+    <div className="notice notice-info sign-in-prompt" role="status" ref={prompt}>
       <p>Sign in with your campus account to reserve. You can hold up to three items at a time at each shop.</p>
       {demoMode ? (
         <label className="inline-select-label">
@@ -119,7 +142,7 @@ function PassCard({
 }: {
   entry: Attempt;
   reserving?: string;
-  onRetry: (entry: Attempt) => void;
+  onRetry: (entry: Attempt, origin?: HTMLButtonElement) => void;
 }) {
   const { reservation } = entry;
   const state = reservation?.status === 'HELD' && !reservation.setAsideAt ? 'waiting' : (reservation?.status ?? 'PENDING').toLowerCase();
@@ -142,7 +165,7 @@ function PassCard({
         {reservation ? (
           <p className="pass-code"><span className="visually-hidden">Pickup code </span>{groupCode(reservation.code)}</p>
         ) : (
-          <button type="button" className="btn btn-primary btn-sm" disabled={!!reserving} onClick={() => onRetry(entry)}>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!!reserving} onClick={(event) => onRetry(entry, event.currentTarget)}>
             {reserving === entry.itemId ? 'Reserving…' : 'Retry reservation'}
           </button>
         )}
@@ -170,90 +193,129 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
   const [course, setCourse] = useState<string>();
   const [attempts, setAttempts] = useState(restoreAttempts);
   const saved = useRef(attempts);
-  const submitting = useRef(false);
-  const checking = useRef(false);
+  const session = useRef<SessionScope>(newScope());
+  const submitting = useRef<SessionScope | undefined>(undefined);
+  const checking = useRef<SessionScope | undefined>(undefined);
   const [reserving, setReserving] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState('');
   const [reserveError, setReserveError] = useState('');
   const [refreshError, setRefreshError] = useState('');
   const [needSignIn, setNeedSignIn] = useState(false);
+  const [signInRequest, setSignInRequest] = useState(0);
+  const signInOrigin = useRef<HTMLButtonElement | null>(null);
   const [itemRoute, setItemRoute] = useState(readItemRoute);
 
   useEffect(() => {
+    if (session.current.controller.signal.aborted) session.current = newScope();
     const sync = () => {
-      saved.current = restoreAttempts();
-      setAttempts(saved.current);
+      if (session.current.account !== marketplaceAccount()) {
+        const interrupted = marketplaceAccount() === 'guest' && submitting.current === session.current;
+        session.current.controller.abort();
+        session.current = newScope();
+        submitting.current = undefined;
+        checking.current = undefined;
+        saved.current = restoreAttempts();
+        setAttempts(saved.current);
+        setReserving(undefined);
+        setRefreshing(false);
+        setNotice('');
+        setReserveError('');
+        setRefreshError('');
+        setNeedSignIn(interrupted);
+        if (interrupted) setSignInRequest((request) => request + 1);
+      }
       if (!signedIn()) return;
       setNeedSignIn(false);
+      const origin = signInOrigin.current;
+      signInOrigin.current = null;
+      if (origin) requestAnimationFrame(() => {
+        if (!origin.isConnected) return;
+        origin.focus({ preventScroll: true });
+        origin.scrollIntoView({ block: 'center' });
+      });
       void refreshReservations();
     };
     const route = () => setItemRoute(readItemRoute());
     window.addEventListener('marketplace-session-change', sync);
     window.addEventListener('hashchange', route);
     return () => {
+      session.current.controller.abort();
       window.removeEventListener('marketplace-session-change', sync);
       window.removeEventListener('hashchange', route);
     };
   }, []);
 
   // A shared item link can point at a shop other than the one this student last looked at.
+  const routeShopId = itemRoute && 'shopId' in itemRoute ? itemRoute.shopId : '';
   useEffect(() => {
-    if (itemRoute && shops.current?.id !== itemRoute.shopId && shops.list.some(({ id }) => id === itemRoute.shopId)) shops.choose(itemRoute.shopId);
-  }, [itemRoute?.shopId, shops.list.length]);
+    if (routeShopId && shops.current?.id !== routeShopId && shops.list.some(({ id }) => id === routeShopId)) {
+      shops.choose(routeShopId);
+    }
+  }, [routeShopId, shops.list.length]);
 
-  function save(next: Attempt[]) {
+  function isCurrent(scope: SessionScope) {
+    return session.current === scope && scope.account === marketplaceAccount() && !scope.controller.signal.aborted;
+  }
+
+  function save(next: Attempt[], scope = session.current) {
+    if (!isCurrent(scope)) return;
     saved.current = next;
     setAttempts(next);
     try {
-      localStorage.setItem(storageKey(), JSON.stringify(next));
+      localStorage.setItem(storageKey(scope.account), JSON.stringify({ version: 2, account: scope.account, attempts: next }));
     } catch {
       // The current tab can still show and retry reservations when storage is unavailable.
     }
   }
 
-  function update(attempt: Attempt) {
+  function update(attempt: Attempt, scope = session.current) {
+    if (!isCurrent(scope)) return;
     const current = saved.current.find(({ id }) => attempt.id === id);
     if (!current) {
-      save([attempt, ...saved.current]);
+      save([attempt, ...saved.current], scope);
       return;
     }
     if (current.reservation && current.reservation.status !== 'HELD' && attempt.reservation?.status === 'HELD') return;
-    save(saved.current.map((entry) => entry.id === attempt.id ? attempt : entry));
+    save(saved.current.map((entry) => entry.id === attempt.id ? attempt : entry), scope);
   }
 
   async function refreshReservations() {
+    const scope = session.current;
     const account = signedIn();
-    if (checking.current || (!account && saved.current.length === 0)) return;
-    checking.current = true;
+    if (!isCurrent(scope) || checking.current === scope || (!account && saved.current.length === 0)) return;
+    checking.current = scope;
     setRefreshing(true);
     setRefreshError('');
     setNotice('');
     const fresh = new Set<string>();
     if (account) {
       try {
-        const passes = await getMyReservations();
+        const passes = await getMyReservations(scope.controller.signal);
+        if (!isCurrent(scope)) return;
         for (const pass of [...passes].reverse()) {
           const entry = saved.current.find(({ id }) => id === pass.id);
-          update({ ...(entry ?? { id: pass.id, itemId: pass.itemId, itemName: pass.itemName, pickupWindow: pass.pickupWindow, sample: pass.sample }), reservation: pass });
+          update({ ...(entry ?? { id: pass.id, itemId: pass.itemId, itemName: pass.itemName, pickupWindow: pass.pickupWindow, sample: pass.sample }), reservation: pass }, scope);
           fresh.add(pass.id);
         }
       } catch {
+        if (!isCurrent(scope)) return;
         setRefreshError('Some statuses could not be refreshed. Showing the last known status.');
       }
     }
     const snapshot = saved.current.filter(({ id }) => !fresh.has(id));
-    const results = await Promise.allSettled(snapshot.map(({ id }) => getReservation(id)));
+    const results = await Promise.allSettled(snapshot.map(({ id }) => getReservation(id, scope.controller.signal)));
+    if (!isCurrent(scope)) return;
     results.forEach((result, index) => {
       const entry = saved.current.find(({ id }) => id === snapshot[index].id);
       if (!entry) return;
       if (result.status === 'fulfilled') {
-        update({ ...entry, reservation: result.value });
+        update({ ...entry, reservation: result.value }, scope);
       } else if (entry.reservation || !(result.reason instanceof ApiError && result.reason.status === 404)) {
         setRefreshError('Some statuses could not be refreshed. Showing the last known status.');
       }
     });
-    checking.current = false;
+    checking.current = undefined;
     setRefreshing(false);
   }
 
@@ -265,12 +327,15 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
     return () => window.removeEventListener('focus', onFocus);
   }, [active]);
 
-  async function reserve(item: Pick<Item, 'id' | 'name' | 'pickupWindow' | 'sample'>) {
-    if (submitting.current) return;
+  async function reserve(item: Pick<Item, 'id' | 'name' | 'pickupWindow' | 'sample'>, origin?: HTMLButtonElement) {
+    const scope = session.current;
+    if (!isCurrent(scope) || submitting.current === scope) return;
     setReserveError('');
     setNotice('');
     if (!signedIn()) {
+      signInOrigin.current = origin ?? null;
       setNeedSignIn(true);
+      setSignInRequest((request) => request + 1);
       return;
     }
     let attempt = saved.current.find((entry) => entry.itemId === item.id && !entry.reservation);
@@ -284,22 +349,28 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
         pickupWindow: item.pickupWindow, sample: item.sample,
       };
     }
-    submitting.current = true;
+    submitting.current = scope;
     setReserving(item.id);
-    update(attempt);
+    update(attempt, scope);
 
     try {
-      const reservation = await reserveItem(attempt.id, attempt.itemId);
-      update({ ...attempt, reservation });
+      const reservation = await reserveItem(attempt.id, attempt.itemId, scope.controller.signal);
+      if (!isCurrent(scope)) return;
+      update({ ...attempt, reservation }, scope);
       setNotice(reservation.status === 'HELD'
         ? `${item.name} is held. Pickup code ${groupCode(reservation.code)}.`
         : `${item.name} reservation is ${statusLabel[reservation.status].toLowerCase()}.`);
       void catalog.refresh();
     } catch (error) {
+      if (!isCurrent(scope)) return;
       if (error instanceof ApiError && error.status < 500 && error.status !== 429) {
         const id = attempt.id;
-        save(saved.current.filter((entry) => entry.id !== id || entry.reservation));
-        if (error.status === 401) setNeedSignIn(true);
+        save(saved.current.filter((entry) => entry.id !== id || entry.reservation), scope);
+        if (error.status === 401) {
+          signInOrigin.current = origin ?? null;
+          setNeedSignIn(true);
+          setSignInRequest((request) => request + 1);
+        }
         const soldOut = error.status === 409 && error.code !== 'HOLD_LIMIT';
         setReserveError(soldOut ? 'Just sold out' : error.message);
         if (soldOut) void catalog.refresh();
@@ -307,8 +378,10 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
         setReserveError('Reservation confirmation is pending. Retry it from your pickup passes.');
       }
     } finally {
-      submitting.current = false;
-      setReserving(undefined);
+      if (isCurrent(scope)) {
+        submitting.current = undefined;
+        setReserving(undefined);
+      }
     }
   }
 
@@ -329,13 +402,13 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
   const reserveButton = (item: Item, label?: string) => {
     const { pending, held } = holdFor(item);
     return (item.stock > 0 || pending) && (
-      <button type="button" className="btn btn-primary" disabled={!!reserving} onClick={() => void reserve(item)}>
+      <button type="button" className="btn btn-primary" disabled={!!reserving} onClick={(event) => void reserve(item, event.currentTarget)}>
         {reserving === item.id ? 'Reserving…' : pending ? 'Retry' : held ? 'Reserve another' : label ?? 'Reserve'}
       </button>
     );
   };
 
-  const detail = itemRoute && catalog.items.find(({ id }) => id === itemRoute.itemId);
+  const detail = itemRoute && 'itemId' in itemRoute ? catalog.items.find(({ id }) => id === itemRoute.itemId) : undefined;
   const spotlightItem = !filtering && !itemRoute
     ? (catalog.items.find((item) => item.photoUrl && item.stock > 0) ?? catalog.items.find((item) => item.stock > 0) ?? catalog.items[0])
     : undefined;
@@ -343,9 +416,9 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
 
   const activePasses = attempts.filter((entry) => !entry.reservation || entry.reservation.status === 'HELD');
   const pastPasses = attempts.filter((entry) => entry.reservation && entry.reservation.status !== 'HELD');
-  const retryPass = (entry: Attempt) => void reserve({
+  const retryPass = (entry: Attempt, origin?: HTMLButtonElement) => void reserve({
     id: entry.itemId, name: entry.itemName, pickupWindow: entry.pickupWindow, sample: entry.sample,
-  });
+  }, origin);
 
   return (
     <div className="storefront">
@@ -426,7 +499,7 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
 
       <p className="visually-hidden" role="status">{notice}</p>
       {reserveError && <p className="notice error" role="alert">{reserveError}</p>}
-      {needSignIn && <SignInPrompt />}
+      {needSignIn && active && <SignInPrompt key={signInRequest} />}
 
       {/* Pickup passes stay accessible without burying the storefront */}
       <section className={`passes-band${activePasses.length ? ' has-active' : ''}`} aria-labelledby="passes-heading">
@@ -475,7 +548,21 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
 
       {itemRoute ? (
         <article className="item-detail-page">
-          {!detail ? (
+          {'invalid' in itemRoute ? (
+            <div className="empty-panel">
+              <h1 className="section-title">Invalid item link</h1>
+              <p>This item link could not be read.</p>
+              <a className="btn btn-outline" href="#">See what’s on the shelf</a>
+            </div>
+          ) : catalog.error ? (
+            <div className="empty-panel">
+              <h1 className="section-title">Could not load this item</h1>
+              <p className="notice error" role="alert">{catalog.error}</p>
+              <button type="button" className="btn btn-outline" disabled={catalog.loading} onClick={() => void catalog.refresh()}>
+                {catalog.loading ? 'Retrying…' : 'Retry item'}
+              </button>
+            </div>
+          ) : !detail ? (
             catalog.loading ? <p role="status" className="hint">Loading item details…</p> : (
               <div className="empty-panel">
                 <p>This item isn’t in the shop’s catalog any more.</p>

@@ -4,8 +4,8 @@ import {
   resizePhoto, setStaffRole, updateItem, updateShop, updateShopAdmin, uploadPhoto,
   type AuditEntry, type Invite, type Item, type Me, type Membership, type Role, type ShopStatus, type ShopSummary, type StaffMember,
 } from './api';
-import { CategoryPlaceholder } from './components/CategoryPlaceholder';
 import { AdminNavIcon } from './components/Icons';
+import { ProductImage } from './ProductImage';
 import { StatusBadge, type BadgeTone } from './components/StatusBadge';
 import { age, until } from './format';
 import { demoIdentity, demoMode, marketRequest, setDemoIdentity, signedIn, signOut, startSignIn, type DemoIdentity } from './marketplace-api';
@@ -105,9 +105,8 @@ function PhotoField({ item, shopId, onSaved }: { item: Item; shopId: string; onS
   };
   return (
     <div className="photo-field">
-      {item.photoUrl
-        ? <img src={item.photoUrl} alt={`Current photo of ${item.name}`} />
-        : <p className="hint">No photo yet. Students see a category placeholder instead.</p>}
+      <ProductImage name={item.name} photoUrl={item.photoUrl} className="photo-field-preview" />
+      {!item.photoUrl && <p className="hint">Add a photo of your actual item. A matching reference photo is shown when available.</p>}
       <label className="btn btn-outline btn-sm file-upload-btn">{state.busy ? 'Uploading…' : item.photoUrl ? 'Replace photo' : 'Add a photo'}
         <input type="file" accept="image/*" className="visually-hidden" disabled={state.busy}
           onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void save(() => resizePhoto(file)); }} />
@@ -227,11 +226,7 @@ function CatalogSection({ shop }: { shop: Membership }) {
                 <ItemForm item={item} shopId={shop.shopId} onDone={done} onPhoto={put} />
               ) : (
                 <div className="admin-row">
-                  {item.photoUrl ? (
-                    <img className="admin-thumb" src={item.photoUrl} alt="" />
-                  ) : (
-                    <CategoryPlaceholder name={item.name} course={item.course} size="thumb" />
-                  )}
+                  <ProductImage name={item.name} photoUrl={item.photoUrl} className="admin-thumb" decorative />
                   <div className="admin-row-main">
                     <p className="admin-name">
                       <span>{item.name}</span>
@@ -743,7 +738,7 @@ export default function Admin() {
 
       <div className="admin-workspace">
         <Notice error={me.error} />
-        {section === 'counter' && <Shop shop={shop && { shopId: shop.shopId, name: shop.name }} />}
+        {section === 'counter' && <Shop shop={shop && { shopId: shop.shopId, name: shop.name }} accountManaged />}
         {section === 'catalog' && shop && <CatalogSection key={shop.shopId} shop={shop} />}
         {section === 'staff' && shop && me.data && <StaffSection key={shop.shopId} shop={shop} me={me.data} onShopChanged={refreshMe} />}
         {section === 'activity' && shop && me.data && <ActivitySection key={shop.shopId} shop={shop} me={me.data} />}
