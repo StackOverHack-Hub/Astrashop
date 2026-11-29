@@ -1,19 +1,28 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { SearchIcon } from './components/Icons';
+import { StatusBadge } from './components/StatusBadge';
 import {
-  categories, conditions, demoIdentity, demoMode, marketplaceAccount, MarketError, marketRequest, readListingDraft, storeListingDraft, setDemoIdentity,
-  signedIn, signOut, startSignIn, type DemoIdentity, type Kind,
+  categories, conditions, demoIdentity, demoMode, marketplaceAccount, MarketError, marketRequest, readListingDraft, storeListingDraft,
+  signedIn, startSignIn, type Kind,
   type Listing, type Condition, type ListingInput, type Message, type OwnedListing, type OwnProfile, type SavedEntry, type Thread,
 } from './marketplace-api';
 import { ListingCard, listingHref, messageOf, Notice, useActiveView, usePage, useResource } from './marketplace-ui';
 import { ExchangePanel, ListingDetail, ProfileEditor, SellerDirectory, SellerDetail } from './marketplace-community-ui';
-import { PageHeader } from './PageHeader';
 
 type View = 'browse' | 'mine' | 'inbox' | 'sellers' | 'profile' | 'saved';
-type Area = 'buying' | 'selling';
 const viewPaths: Record<View, string> = {
   browse: '#marketplace', sellers: '#marketplace/sellers', saved: '#marketplace/saved',
   mine: '#marketplace/selling', inbox: '#marketplace/inbox', profile: '#marketplace/profile',
 };
+const navItems: [View, string][] = [
+  ['browse', 'Browse'],
+  ['sellers', 'Sellers'],
+  ['saved', 'Saved'],
+  ['mine', 'Selling'],
+  ['inbox', 'Inbox'],
+  ['profile', 'Profile'],
+];
+
 function routeView(hash = location.hash): View {
   return (Object.entries(viewPaths).find(([, path]) => path === hash)?.[0] as View | undefined) ?? 'browse';
 }
@@ -89,7 +98,7 @@ function ListingEditor({ listing, close, saved }: { listing?: OwnedListing; clos
     <section className="panel market-panel" aria-labelledby="listing-editor">
       <p className="section-kicker">Selling</p>
       <h2 id="listing-editor">{listing ? 'Edit listing' : 'Post a listing'}</h2>
-      <form className="market-form" onSubmit={(event) => void submit(event)}>
+      <form className="stack-form" onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy || !!draft.attempt}>
           <label>Category<select className="field-control" value={kind} disabled={!!listing} onChange={(event) => update({ kind: event.target.value as Kind })}>
             {Object.entries(categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -107,11 +116,11 @@ function ListingEditor({ listing, close, saved }: { listing?: OwnedListing; clos
           <label>Amount in rupees<input className="field-control" value={amount} required inputMode="decimal" maxLength={9} onChange={(event) => update({ amount: event.target.value })} /></label>
           <p className="hint">Enter ₹0 for a free listing. Share a public meetup area.</p>
         </fieldset>
-        {draft.attempt && <p className="hint" role="status">This save is awaiting confirmation. Retry to check its result.</p>}
+        {draft.attempt && <p className="notice notice-info" role="status">This save is awaiting confirmation. Retry to check its result.</p>}
         <Notice error={error} />
-        <div className="market-actions">
-          <button className="reserve" disabled={busy}>{busy ? 'Saving…' : draft.attempt ? 'Retry save' : listing ? 'Save changes' : 'Publish listing'}</button>
-          <button className="text-button" type="button" disabled={busy} onClick={close}>Back</button>
+        <div className="form-actions">
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : draft.attempt ? 'Retry save' : listing ? 'Save changes' : 'Publish listing'}</button>
+          <button className="btn btn-outline" type="button" disabled={busy} onClick={close}>Cancel</button>
         </div>
       </form>
     </section>
@@ -153,24 +162,37 @@ function ListingAction({ listing, type, close, opened }: {
     <section className="panel market-panel">
       <p className="section-kicker">{type === 'contact' ? 'Buying' : 'Listing report'}</p>
       <h2>{type === 'contact' ? 'Contact the seller' : 'Report listing'}</h2>
-      <p>{listing.title}</p>
-      {reported ? <p role="status">Report sent for review.</p> : (
-        <form className="market-form" onSubmit={(event) => void submit(event)}>
+      <p className="hint">{listing.title}</p>
+      {reported ? <p className="notice success" role="status">Report sent for review.</p> : (
+        <form className="stack-form" onSubmit={(event) => void submit(event)}>
           <label>{type === 'contact' ? 'Your message' : 'Reason for reporting'}
             <textarea className="field-control" required minLength={type === 'contact' ? 1 : 5} maxLength={type === 'contact' ? 800 : 400}
               rows={3} disabled={busy} value={text} onChange={(event) => setText(event.target.value)} />
           </label>
           <Notice error={error} />
-          <button className="reserve" disabled={busy}>{busy ? 'Sending…' : type === 'contact' ? 'Send message' : 'Send report'}</button>
+          <div className="form-actions">
+            <button className={type === 'report' ? 'btn btn-danger' : 'btn btn-primary'} disabled={busy}>
+              {busy ? 'Sending…' : type === 'contact' ? 'Send message' : 'Send report'}
+            </button>
+            <button className="btn btn-outline" type="button" disabled={busy} onClick={close}>Cancel</button>
+          </div>
         </form>
       )}
-      <button className="text-button" type="button" disabled={busy} onClick={close}>{reported ? 'Done' : 'Cancel'}</button>
+      {reported && <button className="btn btn-outline" type="button" onClick={close}>Done</button>}
     </section>
   );
 }
 
-function Conversation({ thread, close, profile, editProfile }: {
-  thread: Thread; close: () => void; profile?: OwnProfile | null; editProfile: () => void;
+function Conversation({
+  thread, close, profile, profileBusy, profileError, retryProfile, editProfile,
+}: {
+  thread: Thread;
+  close: () => void;
+  profile?: OwnProfile | null;
+  profileBusy: boolean;
+  profileError?: string;
+  retryProfile: () => Promise<void>;
+  editProfile: () => void;
 }) {
   const path = `/threads/${thread.id}`;
   const page = usePage<Message>(path, true);
@@ -206,13 +228,19 @@ function Conversation({ thread, close, profile, editProfile }: {
   }
   return (
     <section className="panel market-panel" aria-labelledby="thread-title">
-      <button type="button" className="text-button" onClick={close}>Back to inbox</button>
-      <p className="section-kicker">{thread.asSeller ? 'Selling conversation' : 'Buying conversation'}</p>
-      <h2 id="thread-title">{thread.title}</h2>
-      <div className="market-actions">
-        <button type="button" className="text-button" disabled={page.busy} onClick={() => void page.refresh()}>Refresh messages</button>
-        {page.data?.next && <button type="button" className="text-button" disabled={page.busy} onClick={() => void page.more()}>Older messages</button>}
+      <div className="panel-head panel-head-split">
+        <div>
+          <p className="section-kicker">{thread.asSeller ? 'Selling conversation' : 'Buying conversation'}</p>
+          <h2 id="thread-title">{thread.title}</h2>
+        </div>
+        <div className="market-actions">
+          <button type="button" className="btn btn-outline btn-sm" disabled={page.busy} onClick={() => void page.refresh()}>Refresh</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={close}>Back to inbox</button>
+        </div>
       </div>
+      {page.data?.next && (
+        <button type="button" className="btn-link" disabled={page.busy} onClick={() => void page.more()}>Load older messages</button>
+      )}
       <Notice error={page.error} />
       <ol className="market-messages" aria-label="Messages" aria-busy={page.busy}>
         {[...(page.data?.entries ?? [])].reverse().map((message) => (
@@ -222,13 +250,21 @@ function Conversation({ thread, close, profile, editProfile }: {
           </li>
         ))}
       </ol>
-      <form className="market-form" onSubmit={(event) => void send(event)}>
+      <form className="stack-form" onSubmit={(event) => void send(event)}>
         <label>Reply<textarea className="field-control" rows={3} value={draft} required maxLength={800} disabled={sending}
           onChange={(event) => setDraft(event.target.value)} /></label>
         <Notice error={error} />
-        <button className="reserve" disabled={sending || !draft.trim()}>{sending ? 'Sending…' : 'Send reply'}</button>
+        <button className="btn btn-primary" disabled={sending || !draft.trim()}>{sending ? 'Sending…' : 'Send reply'}</button>
       </form>
-      <ExchangePanel id={thread.id} profile={profile} editProfile={editProfile} />
+      <ExchangePanel
+        id={thread.id}
+        asSeller={thread.asSeller}
+        profile={profile}
+        profileBusy={profileBusy}
+        profileError={profileError}
+        retryProfile={retryProfile}
+        editProfile={editProfile}
+      />
     </section>
   );
 }
@@ -248,8 +284,6 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
   const [action, setAction] = useState<{ type: 'contact' | 'report'; listing: Listing }>();
   const [thread, setThread] = useState<Thread>();
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [editor, action, thread]);
-  const area: Area = !detail && (editor || view === 'mine') ? 'selling' : 'buying';
-  const sharedView = !detail && !editor && !action && ['inbox', 'profile'].includes(view);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [changing, setChanging] = useState(false);
@@ -365,151 +399,223 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
     }
   }
 
+  const showFeature = !applied && !filter && (feed.data?.entries.length ?? 0) >= 4;
+
   return (
-    <div className={`market-workspace market-${area}`}>
-      <nav className="market-mode-nav" aria-label="Buying and selling">
-        <button type="button" aria-label="Buying" aria-describedby="buying-purpose"
-          aria-pressed={!editor && (Boolean(detail) || ['browse', 'sellers', 'saved'].includes(view))} onClick={() => show('browse')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1 13H5L4 8Zm4 0V6a4 4 0 0 1 8 0v2" /></svg>
-          <span><strong>Buying</strong><small id="buying-purpose">Browse and save campus offers</small></span>
-        </button>
-        <button type="button" aria-label="Selling" aria-describedby="selling-purpose"
-          aria-pressed={!detail && (view === 'mine' || Boolean(editor))} onClick={() => show('mine')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 8 .1L21 13l-8 8L3.1 11 3 3Z" /><circle cx="7.5" cy="7.5" r="1.2" /></svg>
-          <span><strong>Selling</strong><small id="selling-purpose">Post offers and manage your listings</small></span>
-        </button>
-      </nav>
-      <div className={`market-toolbar${sharedView ? ' is-account' : ''}`}>
-        {!sharedView && <div className="text-tabs market-tabs" role="group" aria-label={area === 'buying' ? 'Buying pages' : 'Selling pages'}>
-          {(area === 'buying' ? [['browse', 'Browse'], ['sellers', 'Sellers'], ['saved', 'Saved offers']] as const
-            : [['mine', 'My listings']] as const).map(([value, label]) => (
-            <button type="button" key={value} aria-pressed={!detail && view === value} onClick={() => show(value)}>{label}</button>
+    <div className="market-workspace">
+      <div className="market-subnav-bar">
+        <nav className="filter-tabs market-subnav-tabs" aria-label="Marketplace sections">
+          {navItems.map(([value, label]) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={!detail && !editor && view === value}
+              onClick={() => show(value)}
+            >
+              {label}
+            </button>
           ))}
-        </div>}
-        <div className="text-tabs market-tabs market-account-tabs" role="group" aria-label="Messages and account">
-          {([['inbox', 'Inbox'], ['profile', 'My profile']] as const).map(([value, label]) => (
-            <button type="button" key={value} aria-pressed={!detail && view === value} onClick={() => show(value)}>{label}</button>
-          ))}
-        </div>
+        </nav>
+        <button
+          type="button"
+          className="btn btn-accent"
+          disabled={member && profileResource.busy && profile === undefined}
+          onClick={postListing}
+        >
+          Post a Listing
+        </button>
       </div>
+
       {status && <p className="notice success" role="status">{status}</p>}
       <Notice error={error} />
-      {!detail && !editor && !action && !thread && (['mine', 'saved', 'inbox'].includes(view) || !member && view === 'profile') && (
+
+      {!detail && !editor && !action && !thread && (['mine', 'saved', 'inbox'].includes(view) || (!member && view === 'profile')) && (
         <header className="section-head">
           <div>
-            <p className="section-kicker">{view === 'mine' ? 'Selling' : view === 'saved' ? 'Buying' : view === 'inbox' ? 'Messages' : 'Your account'}</p>
+            <p className="section-kicker">{view === 'mine' ? 'Selling' : view === 'saved' ? 'Buying' : view === 'inbox' ? 'Messages' : 'Account'}</p>
             <h2>{view === 'mine' ? 'Your listings' : view === 'saved' ? 'Saved offers' : view === 'profile' ? 'Your profile' : 'Your inbox'}</h2>
             <p className="hint">{view === 'mine' ? 'Edit your offers and manage their availability.'
               : view === 'saved' ? 'Offers you kept for later, with their current availability.' : view === 'profile'
                 ? 'How you appear to other campus members.' : 'Private conversations, labelled by your role in each exchange.'}</p>
           </div>
-          {view === 'mine' && <button type="button" className="reserve" disabled={member && profileResource.busy && profile === undefined} onClick={postListing}>Post a listing</button>}
         </header>
       )}
-      {editor ? <ListingEditor key={editor === 'new' ? 'new' : editor.id} listing={editor === 'new' ? undefined : editor}
-        close={() => setEditor(undefined)} saved={() => { setEditor(undefined); setStatus('Listing saved.'); }} />
-        : action ? <ListingAction key={action.listing.id + action.type} {...action} close={() => setAction(undefined)}
+
+      {editor ? (
+        <ListingEditor key={editor === 'new' ? 'new' : editor.id} listing={editor === 'new' ? undefined : editor}
+          close={() => setEditor(undefined)} saved={() => { setEditor(undefined); setStatus('Listing saved.'); }} />
+      ) : action ? (
+        <ListingAction key={action.listing.id + action.type} {...action} close={() => setAction(undefined)}
           opened={(opened) => { show('inbox'); setThread(opened); }} />
-          : detail?.type === 'listing' ? <ListingDetail key={detail.id} id={detail.id} member={member} login={login}
-            profile={profile} editProfile={editProfile} action={(type, listing) => setAction({ type, listing })} />
-            : detail?.type === 'seller' ? <SellerDetail key={detail.id} id={detail.id}
-              member={member} profile={profile} login={login} contact={(listing) => setAction({ type: 'contact', listing })} />
-              : thread ? <Conversation key={thread.id} thread={thread} close={() => setThread(undefined)} profile={profile} editProfile={editProfile} />
-            : view === 'sellers' ? <SellerDirectory />
-              : view === 'browse' ? (
-              <>
-                <section className="panel market-discovery" aria-labelledby="market-find">
-                <h2 id="market-find">Find an offer</h2>
-                <form className="market-search" onSubmit={(event) => { event.preventDefault(); setApplied(query.trim()); }}>
-                  <label>Search by title<input className="field-control" type="search" placeholder="Books, drawing tools, tutoring…" value={query} maxLength={80} onChange={(event) => setQuery(event.target.value)} /></label>
-                  <button className="text-button">Search</button>
-                  {applied && <button type="button" className="text-button" onClick={() => { setApplied(''); setQuery(''); }}>Clear</button>}
-                </form>
-                <div className="market-filter-row">
-                <span className="field-caption">Category</span>
-                <div className="text-tabs market-filters" role="group" aria-label="Listing categories">
-                  {([['', 'All offers'], ...Object.entries(categories)] as [Group, string][]).map(([value, label]) => (
-                    <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
-                  ))}
-                </div>
-                </div>
-                </section>
-                <header className="section-head">
-                  <div><h2>{applied ? 'Search results' : filter ? categories[filter] : 'Latest offers'}</h2>
-                    <p className="hint">Offered by students on your campus.</p></div>
-                  {feed.data && <span className="count">{feed.data.entries.length}{feed.data.next ? '+' : ''} {feed.data.entries.length === 1 && !feed.data.next ? 'offer' : 'offers'}</span>}
-                </header>
-                <div className="sheet market-grid" aria-busy={feed.busy}>
-                  {feed.data?.entries.map((listing) => <ListingCard key={listing.id} listing={listing}>
-                    <a className="text-button" href={listingHref(listing.id)}>View listing</a>
-                    {listing.seller?.id !== profile?.id || !profile ? <button type="button" className="text-button"
-                      onClick={() => member ? setAction({ type: 'contact', listing }) : login()}>Contact seller</button> : null}
-                  </ListingCard>)}
-                </div>
-              </>
-            ) : !member ? (
-              <section className="panel market-panel market-empty" aria-label="Campus sign-in required">
-                <h3>Sign in to continue</h3>
-                <p className="hint">{demoMode ? 'Choose a local demo account above to try this page.' : 'Use your campus account to access your listings, saved offers, profile, and messages.'}</p>
-                <button type="button" className="reserve" onClick={login}>{demoMode ? 'Choose an account' : 'Campus sign-in'}</button>
-              </section>
-            ) : view === 'profile' ? (
-              <>
-                <Notice error={profileResource.error} />
-                {profileResource.error && <button className="text-button" type="button" onClick={() => void profileResource.refresh()}>Retry profile</button>}
-                {profile !== undefined && <ProfileEditor key={profile?.version ?? 'new'} profile={profile}
-                  saved={async () => {
-                    const currentScreen = screen.current;
-                    await profileResource.refresh();
-                    if (isActive() && currentScreen === screen.current) setStatus('Profile saved.');
-                  }} />}
-                {profileResource.busy && profile === undefined && <p role="status">Loading your profile…</p>}
-              </>
-            ) : view === 'saved' ? (
-              <div className="sheet market-grid" aria-busy={savedPage.busy}>
-                {savedPage.data?.entries.map((entry) => 'unavailable' in entry
-                  ? <article className="market-card" key={entry.id}><p>Listing unavailable</p>
-                    <button className="text-button" type="button" disabled={changing} onClick={() => void removeSaved(entry.id)}>Remove from saved</button>
-                  </article>
-                  : <ListingCard key={entry.id} listing={entry}>
-                    {entry.status === 'closed' && <span className="hint">Closed</span>}
-                    <button className="text-button" type="button" disabled={changing} onClick={() => void removeSaved(entry.id)}>Remove from saved</button>
-                  </ListingCard>)}
+      ) : detail?.type === 'listing' ? (
+        <ListingDetail key={detail.id} id={detail.id} member={member} login={login}
+          profile={profile} editProfile={editProfile} action={(type, listing) => setAction({ type, listing })} />
+      ) : detail?.type === 'seller' ? (
+        <SellerDetail key={detail.id} id={detail.id}
+          member={member} profile={profile} login={login} contact={(listing) => setAction({ type: 'contact', listing })} />
+      ) : thread ? (
+        <Conversation
+          key={thread.id}
+          thread={thread}
+          close={() => setThread(undefined)}
+          profile={profile}
+          profileBusy={profileResource.busy}
+          profileError={profileResource.error}
+          retryProfile={profileResource.refresh}
+          editProfile={editProfile}
+        />
+      ) : view === 'sellers' ? (
+        <SellerDirectory />
+      ) : view === 'browse' ? (
+        <>
+          <section className="market-discovery" aria-labelledby="market-find">
+            <div className="market-discovery-head">
+              <div>
+                <p className="section-kicker">Contemporary market hall</p>
+                <h1 id="market-find" className="hero-title">
+                  Student exchange, <em className="serif-accent">across campus.</em>
+                </h1>
+                <p className="hero-subtitle">Buy second-hand tools, book peer services, or offer a hand to fellow students.</p>
               </div>
-            ) : view === 'mine' ? (
-              <div className="sheet market-grid" aria-busy={mine.busy}>
-                {mine.data?.entries.map((listing) => <ListingCard key={listing.id} listing={listing}>
-                  <span className={`listing-state${listing.status === 'active' ? ' is-active' : ''}`}>{listing.status === 'active' ? 'Active' : listing.status === 'removed' ? 'Removed'
-                    : listing.completedAt ? 'Exchange completed' : 'Closed'}</span>
-                  {listing.status !== 'removed' && <>
-                    <button className="text-button" type="button" onClick={() => setEditor(listing)}>Edit</button>
-                    {!listing.completedAt && <button className="text-button" type="button" disabled={changing} onClick={() => void toggleListing(listing)}>
-                      {listing.status === 'active' ? 'Close listing' : 'Reopen listing'}
-                    </button>}
-                  </>}
-                </ListingCard>)}
+              <form className="market-search" onSubmit={(event) => { event.preventDefault(); setApplied(query.trim()); }}>
+                <div className="search-field">
+                  <SearchIcon />
+                  <label htmlFor="market-search-input" className="visually-hidden">Search by title</label>
+                  <input
+                    id="market-search-input"
+                    className="field-control search-input"
+                    type="search"
+                    placeholder="Books, drawing tools, tutoring…"
+                    value={query}
+                    maxLength={80}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                  {(applied || query) && (
+                    <button type="button" className="btn-link search-clear" onClick={() => { setApplied(''); setQuery(''); }}>Clear</button>
+                  )}
+                </div>
+                <button className="btn btn-primary">Search</button>
+              </form>
+            </div>
+
+            <div className="market-filter-bar">
+              <div className="filter-tabs" role="group" aria-label="Listing categories">
+                {([['', 'All offers'], ...Object.entries(categories)] as [Group, string][]).map(([value, label]) => (
+                  <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
+                ))}
               </div>
-            ) : (
-              <ul className="sheet market-inbox" aria-busy={inbox.busy}>
-                {inbox.data?.entries.map((entry) => <li key={entry.id}>
-                  <button type="button" className="text-button" onClick={() => setThread(entry)}>{entry.title}</button>
-                  <span className="market-inbox-role">{entry.asSeller ? 'Selling · Your listing' : 'Buying · Contacting seller'}</span>
-                </li>)}
-              </ul>
-            )}
-      {!detail && !editor && !thread && !action && view !== 'profile' && view !== 'sellers' && <>
-        <Notice error={page.error} />
-        {page.busy && !page.data && <p role="status" className="hint">Loading…</p>}
-        {!page.busy && page.data?.entries.length === 0 && <p className="hint market-empty">
-          {view === 'browse' ? 'No listings match.' : view === 'mine' ? 'You have no listings yet.'
-            : view === 'saved' ? 'You have no saved listings yet.' : 'No conversations yet.'}
-        </p>}
-        <div className="market-actions">
-          {page.data?.next && <button type="button" className="text-button" disabled={page.busy} onClick={() => void page.more()}>Load more</button>}
-          {(page.error || (view === 'inbox' && member)) &&
-            <button type="button" className="text-button" disabled={page.busy} onClick={() => void page.refresh()}>Refresh</button>}
+              {feed.data && (
+                <span className="count">
+                  {feed.data.entries.length}{feed.data.next ? '+' : ''} {feed.data.entries.length === 1 && !feed.data.next ? 'offer' : 'offers'}
+                </span>
+              )}
+            </div>
+          </section>
+
+          <div className="market-grid" aria-busy={feed.busy}>
+            {feed.data?.entries.map((listing, index) => (
+              <ListingCard key={listing.id} listing={listing} featured={showFeature && index === 0}>
+                <a className="btn-link" href={listingHref(listing.id)}>View listing</a>
+                {listing.seller?.id !== profile?.id || !profile ? (
+                  <button type="button" className="btn btn-outline btn-sm"
+                    onClick={() => member ? setAction({ type: 'contact', listing }) : login()}>Contact seller</button>
+                ) : null}
+              </ListingCard>
+            ))}
+          </div>
+        </>
+      ) : !member ? (
+        <section className="panel market-panel empty-panel" aria-label="Campus sign-in required">
+          <h3>Sign in to continue</h3>
+          <p className="hint">{demoMode ? 'Choose a demo account from the top-right Account menu to access this view.' : 'Use your campus account to access your listings, saved offers, profile, and messages.'}</p>
+          {!demoMode && <button type="button" className="btn btn-primary" onClick={login}>Campus sign-in</button>}
+        </section>
+      ) : view === 'profile' ? (
+        <>
+          <Notice error={profileResource.error} />
+          {profileResource.error && <button className="btn btn-outline btn-sm" type="button" onClick={() => void profileResource.refresh()}>Retry profile</button>}
+          {profile !== undefined && (
+            <ProfileEditor key={profile?.version ?? 'new'} profile={profile}
+              saved={async () => {
+                const currentScreen = screen.current;
+                await profileResource.refresh();
+                if (isActive() && currentScreen === screen.current) setStatus('Profile saved.');
+              }} />
+          )}
+          {profileResource.busy && profile === undefined && <p role="status" className="hint">Loading your profile…</p>}
+        </>
+      ) : view === 'saved' ? (
+        <div className="market-grid" aria-busy={savedPage.busy}>
+          {savedPage.data?.entries.map((entry) => 'unavailable' in entry
+            ? (
+              <article className="market-card" key={entry.id}>
+                <StatusBadge tone="unavailable">Unavailable</StatusBadge>
+                <p>Listing unavailable</p>
+                <button className="btn btn-outline btn-sm" type="button" disabled={changing} onClick={() => void removeSaved(entry.id)}>
+                  Remove from saved
+                </button>
+              </article>
+            )
+            : (
+              <ListingCard key={entry.id} listing={entry}>
+                {entry.status === 'closed' && <StatusBadge tone="unavailable">Closed</StatusBadge>}
+                <button className="btn btn-outline btn-sm" type="button" disabled={changing} onClick={() => void removeSaved(entry.id)}>
+                  Remove
+                </button>
+              </ListingCard>
+            ))}
         </div>
-      </>}
+      ) : view === 'mine' ? (
+        <div className="market-grid" aria-busy={mine.busy}>
+          {mine.data?.entries.map((listing) => (
+            <ListingCard key={listing.id} listing={listing}>
+              <StatusBadge tone={listing.status === 'active' ? 'active' : listing.status === 'removed' ? 'error' : 'neutral'}>
+                {listing.status === 'active' ? 'Active' : listing.status === 'removed' ? 'Removed'
+                  : listing.completedAt ? 'Exchange completed' : 'Closed'}
+              </StatusBadge>
+              {listing.status !== 'removed' && (
+                <>
+                  <button className="btn btn-outline btn-sm" type="button" onClick={() => setEditor(listing)}>Edit</button>
+                  {!listing.completedAt && (
+                    <button className="btn-link" type="button" disabled={changing} onClick={() => void toggleListing(listing)}>
+                      {listing.status === 'active' ? 'Close listing' : 'Reopen listing'}
+                    </button>
+                  )}
+                </>
+              )}
+            </ListingCard>
+          ))}
+        </div>
+      ) : (
+        <ul className="market-inbox" aria-busy={inbox.busy}>
+          {inbox.data?.entries.map((entry) => (
+            <li key={entry.id} className="inbox-row">
+              <button type="button" className="inbox-thread-btn" onClick={() => setThread(entry)}>{entry.title}</button>
+              <StatusBadge tone={entry.asSeller ? 'pending' : 'active'}>
+                {entry.asSeller ? 'Selling · Your listing' : 'Buying · Contacting seller'}
+              </StatusBadge>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!detail && !editor && !thread && !action && view !== 'profile' && view !== 'sellers' && (
+        <>
+          <Notice error={page.error} />
+          {page.busy && !page.data && <p role="status" className="hint">Loading…</p>}
+          {!page.busy && page.data?.entries.length === 0 && (
+            <p className="empty-panel">
+              {view === 'browse' ? 'No listings match.' : view === 'mine' ? 'You have no listings yet.'
+                : view === 'saved' ? 'You have no saved listings yet.' : 'No conversations yet.'}
+            </p>
+          )}
+          <div className="market-actions">
+            {page.data?.next && <button type="button" className="btn btn-outline btn-sm" disabled={page.busy} onClick={() => void page.more()}>Load more</button>}
+            {(page.error || (view === 'inbox' && member)) &&
+              <button type="button" className="btn-link" disabled={page.busy} onClick={() => void page.refresh()}>Refresh</button>}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -518,7 +624,6 @@ export function Marketplace() {
   const [member, setMember] = useState(signedIn);
   const [demo, setDemo] = useState(demoIdentity);
   const [error, setError] = useState('');
-  const [authenticating, setAuthenticating] = useState(false);
   useEffect(() => {
     const sync = () => {
       setMember(signedIn());
@@ -535,37 +640,15 @@ export function Marketplace() {
 
   function login() {
     if (demoMode) {
-      document.getElementById('market-demo')?.focus();
+      (document.querySelector('.account-select') as HTMLSelectElement | null)?.focus();
       return;
     }
-    setAuthenticating(true);
     setError('');
-    void startSignIn().catch((cause) => {
-      setError(messageOf(cause));
-      setAuthenticating(false);
-    });
+    void startSignIn().catch((cause) => setError(messageOf(cause)));
   }
-  function logout() {
-    setAuthenticating(true);
-    void signOut().finally(() => setAuthenticating(false));
-  }
+
   return (
     <>
-      <PageHeader className="market-heading" eyebrow="Student exchange" title="Campus marketplace"
-        description="Buy and sell items, offer services, and help other students.">
-        {demoMode ? (
-          <label>Local demo account<select className="field-control" id="market-demo" value={demo} onChange={(event) => {
-            const identity = event.target.value as DemoIdentity;
-            setDemoIdentity(identity);
-            setDemo(identity);
-            setMember(Boolean(identity));
-          }}>
-            <option value="">Guest</option><option value="asha">Asha</option><option value="ravi">Ravi</option><option value="neha">Neha</option>
-            <option value="owner">Shop owner</option><option value="staff">Shop staff</option>
-          </select></label>
-        ) : <button type="button" className="text-button" disabled={authenticating}
-          onClick={member && signedIn() ? logout : login}>{authenticating ? 'Please wait…' : member && signedIn() ? 'Sign out' : 'Campus sign-in'}</button>}
-      </PageHeader>
       <Notice error={error} />
       <Workspace key={demoMode ? demo : String(member)} member={member} login={login} />
     </>

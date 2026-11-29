@@ -37,7 +37,7 @@ def main():
         page.wait_for_load_state('networkidle')
 
     def select_account(page, account):
-        page.get_by_label('Local demo account').select_option(account)
+        page.get_by_label('Account', exact=True).select_option(account)
 
     def held_routes(page, pending):
         deadline = time.monotonic() + 5
@@ -124,7 +124,7 @@ def main():
             page.route('**/reservations', lambda route: pending.append(route))
             page.get_by_role('button', name='Reserve', exact=True).first.click()
             held_routes(page, pending)
-            page.get_by_role('navigation', name='Main navigation').get_by_role('link', name='Marketplace', exact=True).click()
+            page.get_by_role('banner').get_by_role('link', name='Marketplace', exact=True).click()
             select_account(page, 'ravi')
             deliver(pending[0], own_pass)
             page.unroute('**/reservations')
@@ -222,12 +222,16 @@ def main():
                     page.wait_for_timeout(75)
                     layout = page.evaluate('''() => ({width: innerWidth, scroll: document.documentElement.scrollWidth,
                         font: getComputedStyle(document.documentElement).fontSize,
-                        buttons: [...document.querySelectorAll('.market-mode-nav button')].map(e => {
+                        buttons: [...document.querySelectorAll('.market-subnav-bar button')].map(e => {
                             let r=e.getBoundingClientRect(); return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};
                         })})''')
                     assert layout['scroll'] == width, layout
-                    first, second = layout['buttons']
-                    assert first['right'] <= second['left'] or first['bottom'] <= second['top'], layout
+                    buttons = layout['buttons']
+                    assert len(buttons) >= 2, layout
+                    for i, a in enumerate(buttons):
+                        for b in buttons[i + 1:]:
+                            assert (a['right'] <= b['left'] + 1 or b['right'] <= a['left'] + 1
+                                    or a['bottom'] <= b['top'] + 1 or b['bottom'] <= a['top'] + 1), (a, b)
                     measurements.append({'size': size, **layout})
                     if size == 200:
                         page.screenshot(path=str(out / f'marketplace-{width}-text-200.png'))
@@ -244,7 +248,8 @@ def main():
                 page.wait_for_timeout(100)
                 header = page.locator('.site-header').bounding_box()
                 heading = page.locator('#passes-heading').bounding_box()
-                assert heading['y'] >= header['height'], {'header': header, 'heading': heading}
+                assert header['y'] + header['height'] <= 0, {'header': header, 'heading': heading}
+                assert heading['y'] >= header['y'] + header['height'], {'header': header, 'heading': heading}
                 measurements.append({'size': size, 'header': header, 'heading': heading})
             page.screenshot(path=str(out / 'sticky-passes.png'))
             page.context.close()
