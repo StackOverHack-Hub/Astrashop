@@ -3,6 +3,7 @@ import {
   ApiError, confirmStock, getCatalog, getItems, getMe, getShopReservations, getShopStats, holdAction,
   type Counter, type HoldAction, type Item, type Me, type Reservation, type ShopStats,
 } from './api';
+import { StatusBadge } from './components/StatusBadge';
 import { age, duration, groupCode, until } from './format';
 import { demoIdentity, demoMode, setDemoIdentity, signedIn, startSignIn, type DemoIdentity } from './marketplace-api';
 import type { Catalog } from './main';
@@ -70,16 +71,19 @@ function CounterSignIn({ open, busy }: { open: (counter: Counter) => void; busy:
   }, [session]);
   return (
     <section className="panel counter-sign-in" aria-labelledby="staff-heading">
-      <h2 id="staff-heading">Staff sign-in</h2>
+      <div className="panel-head">
+        <p className="section-kicker">Account access</p>
+        <h2 id="staff-heading">Staff sign-in</h2>
+      </div>
       {demoMode ? (
-        <label>Local demo account
+        <label className="stack-label">Local demo account
           <select className="field-control" value={demoIdentity()} onChange={(event) => setDemoIdentity(event.target.value as DemoIdentity)}>
             <option value="">Choose an account</option>
             <option value="owner">Shop owner</option><option value="staff">Shop staff</option><option value="asha">Asha, a student</option>
           </select>
         </label>
       ) : !signedIn() && (
-        <button type="button" className="reserve" onClick={() => void startSignIn().catch((cause: Error) => setError(cause.message))}>
+        <button type="button" className="btn btn-primary" onClick={() => void startSignIn().catch((cause: Error) => setError(cause.message))}>
           Campus sign-in
         </button>
       )}
@@ -87,7 +91,7 @@ function CounterSignIn({ open, busy }: { open: (counter: Counter) => void; busy:
       {me && (me.shops.length ? (
         <div className="counter-shops">
           {me.shops.map((shop) => (
-            <button type="button" className="reserve" key={shop.shopId} disabled={busy}
+            <button type="button" className="btn btn-primary" key={shop.shopId} disabled={busy}
               onClick={() => open({ shopId: shop.shopId, name: shop.name })}>Open {shop.name}</button>
           ))}
         </div>
@@ -115,7 +119,6 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
   const latestStats = useRef(0);
   const codeInput = useRef<HTMLInputElement>(null);
   const closedIds = useRef(new Set<string>());
-  // The item as it was when the shopkeeper started typing a recount, sent back so a stale count is refused.
   const draftBase = useRef<Record<string, Pick<Item, 'stock' | 'version'>>>({});
 
   function signOut() {
@@ -146,7 +149,6 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
 
   async function fetchHolds(candidate: Counter) {
     const holds = await getShopReservations(candidate).catch((error) => {
-      // The queue answers 404 only to an account that is not (or no longer) on this shop's staff.
       throw error instanceof ApiError && error.status === 404 ? new ApiError(401, error.message) : error;
     });
     setHeld(holds.filter(({ id }) => !closedIds.current.has(id)));
@@ -209,7 +211,7 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
     await write(reservation.id, async () => {
       try {
         await holdAction(reservation.id, action, counter!);
-        if (action !== 'set-aside') { // set aside stays on the list until collected
+        if (action !== 'set-aside') {
           closedIds.current.add(reservation.id);
           setHeld((current) => current.filter(({ id }) => id !== reservation.id));
         }
@@ -247,7 +249,6 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
       try {
         await confirmStock(item.id, stock, draftBase.current[item.id] ?? item, counter!);
       } catch (error) {
-        // A reservation or release landed since the count started: show the new number and recount.
         if (error instanceof ApiError && error.status === 409) {
           clearDraft();
           await Promise.all([catalog.refresh(), fetchHolds(counter!)]);
@@ -260,7 +261,6 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
     });
   }
 
-  // Holds still waiting to be set aside come first: they need the shopkeeper's hands.
   const active = held.filter(({ status }) => status === 'HELD')
     .sort((a, b) => Number(!!a.setAsideAt) - Number(!!b.setAsideAt));
   const expired = held.filter(({ status }) => status === 'EXPIRED');
@@ -270,67 +270,78 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
   const expiredMatches = digits.length === 6 ? expired.filter((r) => r.code === digits) : [];
 
   return (
-    <>
-      <div className="page-header page-header-split">
+    <div className="workspace-section">
+      <header className="workspace-header">
         <div>
-          <h2 className="counter-title">Counter</h2>
-          <p className="hint">
-            {unlocked && counter && 'name' in counter ? <>{counter.name}. </> : null}
-            Set reserved units aside, hand them over against the code, and keep the shelf count honest.
-          </p>
+          <p className="section-kicker">{unlocked && counter && 'name' in counter ? counter.name : 'Operations'}</p>
+          <h1 className="workspace-title">Counter</h1>
+          <p className="hint">Set reserved units aside, hand them over against the code, and keep the shelf count honest.</p>
         </div>
         {unlocked && (
-          <div className="counter-actions">
-            <button type="button" className="text-button" disabled={loading || !!saving} onClick={() => void loadHolds(counter!)}>
+          <div className="form-actions">
+            <button type="button" className="btn btn-outline btn-sm" disabled={loading || !!saving} onClick={() => void loadHolds(counter!)}>
               {loading ? 'Checking…' : 'Refresh'}
             </button>
-            <button type="button" className="text-button" disabled={loading || !!saving} onClick={signOut}>Lock counter</button>
+            <button type="button" className="btn btn-outline btn-sm" disabled={loading || !!saving} onClick={signOut}>Lock counter</button>
           </div>
         )}
-      </div>
+      </header>
+
       {error && <p className="notice error" role="alert">{error}</p>}
       {notice && <p className="notice success" role="status">{notice}</p>}
+
       {!unlocked ? (
-        <>
+        <div className="counter-auth-grid">
           <CounterSignIn busy={loading} open={(candidate) => void loadHolds(candidate)} />
-          <form className="key-form panel" onSubmit={(event) => {
+          <form className="panel stack-form" onSubmit={(event) => {
             event.preventDefault();
             void loadHolds({ key: entry });
           }}>
-            <label htmlFor="shop-key">Counter key</label>
-            <p className="hint">Only for the pilot shop, until its staff sign in with accounts.</p>
-            <input id="shop-key" className="field-control" type="password" value={entry} required autoComplete="off"
-              onChange={(event) => setEntry(event.target.value)} />
-            <button className="reserve" disabled={loading || !entry.trim()}>{loading ? 'Checking key…' : 'Open the counter'}</button>
+            <div className="panel-head">
+              <p className="section-kicker">Legacy pilot access</p>
+              <h2>Counter key</h2>
+              <p className="hint">Only for the pilot shop, until its staff sign in with accounts.</p>
+            </div>
+            <label htmlFor="shop-key">Shared counter key
+              <input id="shop-key" className="field-control" type="password" value={entry} required autoComplete="off"
+                onChange={(event) => setEntry(event.target.value)} />
+            </label>
+            <button className="btn btn-outline" disabled={loading || !entry.trim()}>{loading ? 'Checking key…' : 'Open with key'}</button>
           </form>
-        </>
+        </div>
       ) : (
         <>
-          <div className="shop-layout">
-            <section className="panel pickups" aria-labelledby="holds-heading">
-              <div className="panel-head">
-                <h2 id="holds-heading">Pickups <span className="tally">{active.length}</span></h2>
-                <p className="hint">Set each one aside as it comes in. When the student arrives, check their code and hand it over.</p>
+          <div className="shop-grid">
+            <section className="panel" aria-labelledby="holds-heading">
+              <div className="panel-head panel-head-split">
+                <div>
+                  <h2 id="holds-heading">Pickups <span className="tally">{active.length}</span></h2>
+                  <p className="hint">Set each one aside as it comes in. When the student arrives, check their code and hand it over.</p>
+                </div>
               </div>
 
               <div className="code-check">
                 <label htmlFor="code-check">Check a pickup code</label>
                 <div className="code-entry">
-                  <input id="code-check" className="field-control" ref={codeInput} inputMode="numeric" autoComplete="off" placeholder="123 456"
+                  <input id="code-check" className="field-control code-input" ref={codeInput} inputMode="numeric" autoComplete="off" placeholder="123 456"
                     value={groupCode(codeQuery)} onChange={(event) => setCodeQuery(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-                  {codeQuery && <button type="button" className="text-button" onClick={() => {
-                    setCodeQuery('');
-                    codeInput.current?.focus();
-                  }}>Clear</button>}
+                  {codeQuery && (
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => {
+                      setCodeQuery('');
+                      codeInput.current?.focus();
+                    }}>Clear</button>
+                  )}
                 </div>
                 {digits.length === 6 && shown.length === 1 && expiredMatches.length === 0 && (
-                  <p className="code-result match" role="status">Matches {itemName(shown[0])}. {shown[0].setAsideAt ? 'Set aside.' : 'Still waiting to be set aside.'}</p>
+                  <p className="notice success" role="status">
+                    Matches {itemName(shown[0])}. {shown[0].setAsideAt ? 'Set aside.' : 'Still waiting to be set aside.'}
+                  </p>
                 )}
                 {digits.length === 6 && shown.length > 0 && shown.length + expiredMatches.length > 1 && (
-                  <p className="code-result" role="status">This code matches more than one pass. Check the item and pickup deadline on the student’s pass.</p>
+                  <p className="notice notice-info" role="status">This code matches more than one pass. Check the item and pickup deadline on the student’s pass.</p>
                 )}
                 {digits.length === 6 && shown.length === 0 && (
-                  <p className="code-result miss" role="status">
+                  <p className="notice error" role="status">
                     {expiredMatches.length > 0
                       ? <>Code {groupCode(digits)} expired. Check the shelf reminder below.</>
                       : <>No active hold has code {groupCode(digits)}. Ask the student to refresh their pass.</>}
@@ -340,8 +351,10 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
 
               {expired.length > 0 && (
                 <div className="putback">
-                  <h3>Expired pickups</h3>
-                  <p>Return any units that were set aside, then confirm they’re on the shelf before recounting.</p>
+                  <div className="putback-head">
+                    <StatusBadge tone="expired">Expired pickups ({expired.length})</StatusBadge>
+                    <p className="hint">Return any units that were set aside, then confirm they’re on the shelf before recounting.</p>
+                  </div>
                   <ul>
                     {expired.map((reservation) => (
                       <li key={reservation.id}>
@@ -350,7 +363,7 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
                           {itemName(reservation)}
                           {reservation.endedAt && <small>Expired <time dateTime={reservation.endedAt}>{age(reservation.endedAt)}</time></small>}
                         </span>
-                        <button type="button" className="text-button" disabled={loading || !!saving}
+                        <button type="button" className="btn btn-outline btn-sm" disabled={loading || !!saving}
                           onClick={() => void finishHold(reservation, 'returned')}>Back on shelf</button>
                       </li>
                     ))}
@@ -358,59 +371,84 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
                 </div>
               )}
 
-              {active.length === 0 && <p className="passes-empty">No one is waiting. New reservations show up here with their code.</p>}
+              {active.length === 0 && <p className="empty-panel">No one is waiting. New reservations show up here with their code.</p>}
               <ul className="pickup-list">
                 {shown.map((reservation) => (
                   <li className={`pickup${reservation.setAsideAt ? ' is-set-aside' : ''}`} key={reservation.id}>
                     <p className="pickup-code"><span className="visually-hidden">Pickup code </span>{groupCode(reservation.code)}</p>
                     <div className="pickup-info">
                       <h3>{itemName(reservation)}</h3>
-                      <p className={reservation.setAsideAt ? 'state-ready' : 'state-waiting'}>
-                        <span className="dot" aria-hidden="true" />
-                        {reservation.setAsideAt
-                          ? <>Set aside <time dateTime={reservation.setAsideAt}>{age(reservation.setAsideAt)}</time></>
-                          : <>Reserved <time dateTime={reservation.createdAt}>{age(reservation.createdAt)}</time>, not set aside yet</>}
-                      </p>
-                      {reservation.expiresAt && <p>Holds until <time dateTime={reservation.expiresAt}>{until(reservation.expiresAt)}</time></p>}
+                      <div className="pickup-meta">
+                        <StatusBadge tone={reservation.setAsideAt ? 'active' : 'pending'}>
+                          {reservation.setAsideAt ? 'Set aside' : 'Waiting'}
+                        </StatusBadge>
+                        <span className="hint">
+                          {reservation.setAsideAt
+                            ? <time dateTime={reservation.setAsideAt}>{age(reservation.setAsideAt)}</time>
+                            : <>Reserved <time dateTime={reservation.createdAt}>{age(reservation.createdAt)}</time></>}
+                          {reservation.expiresAt && <> · Holds until <time dateTime={reservation.expiresAt}>{until(reservation.expiresAt)}</time></>}
+                        </span>
+                      </div>
                     </div>
                     <div className="pickup-actions">
                       {!reservation.setAsideAt && (
-                        <button type="button" className="reserve" disabled={loading || !!saving} onClick={() => void finishHold(reservation, 'set-aside')}>Set aside</button>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={loading || !!saving} onClick={() => void finishHold(reservation, 'set-aside')}>Set aside</button>
                       )}
-                      <button type="button" className={reservation.setAsideAt ? 'reserve' : 'text-button'}
+                      <button type="button" className={reservation.setAsideAt ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm'}
                         disabled={loading || !!saving} onClick={() => void finishHold(reservation, 'collect')}>Collected</button>
-                      <button type="button" className="text-button" disabled={loading || !!saving} onClick={() => void finishHold(reservation, 'release')}>Release</button>
+                      <button type="button" className="btn-link danger-link" disabled={loading || !!saving} onClick={() => void finishHold(reservation, 'release')}>Release</button>
                     </div>
                   </li>
                 ))}
               </ul>
             </section>
 
-            <section className="sheet sheet-ruled ledger" aria-labelledby="stock-heading">
-              <div className="sheet-head">
+            <section className="panel" aria-labelledby="stock-heading">
+              <div className="panel-head">
                 <h2 id="stock-heading">Shelf count</h2>
                 <p className="hint">Count only units available to sell. Leave out every active reservation, even if its unit is still on the shelf.</p>
               </div>
               {catalog.error && <p className="notice error" role="alert">{catalog.error}</p>}
-              {!catalog.loading && catalog.items.length === 0 && !catalog.error && <p className="passes-empty">No items to count yet.</p>}
+              {!catalog.loading && catalog.items.length === 0 && !catalog.error && <p className="empty-panel">No items to count yet.</p>}
               {catalog.loading && catalog.items.length === 0 && <p role="status" className="hint">Loading stock…</p>}
-              {catalog.items.map((item) => (
-                <form className="ledger-row" key={item.id} onSubmit={(event) => void saveStock(event, item)}>
-                  <label className="ledger-item" htmlFor={`stock-${item.id}`}>{item.name}<span className="visually-hidden">, units on the shelf</span></label>
-                  <p className="ledger-meta">Counted <time dateTime={item.confirmedAt}>{age(item.confirmedAt)}</time></p>
-                  <input id={`stock-${item.id}`} className="field-control" type="number" inputMode="numeric" min="0" step="1" required disabled={!!saving}
-                    value={drafts[item.id] ?? item.stock} onChange={(event) => {
-                      const value = event.target.value;
-                      draftBase.current[item.id] ??= { stock: item.stock, version: item.version };
-                      setDrafts((current) => ({ ...current, [item.id]: value }));
-                    }} />
-                  <button className="text-button" disabled={loading || !!saving}>{saving === item.id ? 'Saving…' : 'Confirm'}</button>
-                </form>
-              ))}
+              {catalog.items.length > 0 && (
+                <div className="ledger-table" role="table" aria-label="Shelf count ledger">
+                  <div className="ledger-head" role="row">
+                    <span role="columnheader">Item</span>
+                    <span role="columnheader">Stock</span>
+                    <span role="columnheader" className="visually-hidden">Confirm</span>
+                  </div>
+                  {catalog.items.map((item) => {
+                    const dirty = item.id in drafts && drafts[item.id] !== String(item.stock);
+                    return (
+                      <form className={`ledger-row${dirty ? ' is-dirty' : ''}`} key={item.id} onSubmit={(event) => void saveStock(event, item)}>
+                        <div className="ledger-item-cell">
+                          <label className="ledger-item" htmlFor={`stock-${item.id}`}>
+                            {item.name}<span className="visually-hidden">, units on the shelf</span>
+                          </label>
+                          <p className="ledger-meta">
+                            Counted <time dateTime={item.confirmedAt}>{age(item.confirmedAt)}</time>
+                            {item.active === false && <> · Off sale</>}
+                          </p>
+                        </div>
+                        <input id={`stock-${item.id}`} className="field-control ledger-input" type="number" inputMode="numeric" min="0" step="1" required disabled={!!saving}
+                          value={drafts[item.id] ?? item.stock} onChange={(event) => {
+                            const value = event.target.value;
+                            draftBase.current[item.id] ??= { stock: item.stock, version: item.version };
+                            setDrafts((current) => ({ ...current, [item.id]: value }));
+                          }} />
+                        <button className={dirty ? 'btn btn-accent btn-sm' : 'btn btn-outline btn-sm'} disabled={loading || !!saving}>
+                          {saving === item.id ? 'Saving…' : 'Confirm'}
+                        </button>
+                      </form>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
 
-          <section className="panel panel-tinted stats" aria-labelledby="stats-heading">
+          <section className="panel" aria-labelledby="stats-heading">
             <div className="panel-head">
               <h2 id="stats-heading">Pilot numbers</h2>
               <p className="hint">
@@ -435,6 +473,6 @@ export function Shop({ shop }: { shop?: { shopId: string; name: string } }) {
           </section>
         </>
       )}
-    </>
+    </div>
   );
 }

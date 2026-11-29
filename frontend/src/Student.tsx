@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, getMyReservations, getReservation, reserveItem, type Item, type Reservation } from './api';
+import { CategoryPlaceholder } from './components/CategoryPlaceholder';
+import { ArrowLeftIcon, PassIcon, SearchIcon } from './components/Icons';
+import { StatusBadge, type BadgeTone } from './components/StatusBadge';
 import { age, availability, groupCode, until } from './format';
-import { Rupees } from './Rupees';
 import {
   demoMode, marketplaceAccount, marketplaceEnabled, marketRequest, setDemoIdentity, signedIn, startSignIn,
   type DemoIdentity, type Listing, type Page,
 } from './marketplace-api';
 import { ListingCard } from './marketplace-ui';
 import type { Catalog, Shops } from './main';
+import { Rupees } from './Rupees';
 
 type Attempt = {
   id: string;
@@ -46,15 +49,15 @@ function readItemRoute() {
   return match ? { shopId: decodeURIComponent(match[1]), itemId: decodeURIComponent(match[2]) } : undefined;
 }
 const itemHref = (item: Item, shopId: string) => `#item/${encodeURIComponent(item.shopId ?? (shopId || '-'))}/${encodeURIComponent(item.id)}`;
-// Two letters for the label on a card without a photo: "Lab coat, size M" -> "LC".
-const initials = (name: string) => name.split(/[\s,]+/).filter((word) => /^\p{L}/u.test(word)).slice(0, 2)
-  .map((word) => word[0].toUpperCase()).join('') || name.slice(0, 2).toUpperCase();
 
-function Photo({ item, large = false }: { item: Item; large?: boolean }) {
-  const className = large ? 'item-photo' : 'entry-photo';
+const stockTone = (level: 'in' | 'low' | 'out'): BadgeTone =>
+  level === 'in' ? 'available' : level === 'low' ? 'limited' : 'unavailable';
+
+function Photo({ item, size = 'card' }: { item: Item; size?: 'card' | 'detail' }) {
+  const className = size === 'detail' ? 'item-detail-photo' : 'product-photo';
   return item.photoUrl
-    ? <img className={className} src={item.photoUrl} alt="" loading={large ? 'eager' : 'lazy'} decoding="async" />
-    : <div className={`${className} is-blank`} aria-hidden="true"><span>{initials(item.name)}</span></div>;
+    ? <img className={className} src={item.photoUrl} alt={item.name} loading={size === 'detail' ? 'eager' : 'lazy'} decoding="async" />
+    : <CategoryPlaceholder name={item.name} course={item.course} size={size} />;
 }
 
 // Marketplace offers that match the search, so a student sees second-hand options next to the shop's.
@@ -73,9 +76,12 @@ function FromStudents({ search }: { search: string }) {
   if (!listings.length) return null;
   return (
     <section className="from-students" aria-labelledby="from-students-heading">
-      <div className="from-students-head">
-        <h2 id="from-students-heading">From students</h2>
-        <a href="#marketplace">More in the marketplace</a>
+      <div className="section-head">
+        <div>
+          <p className="section-kicker">Campus Marketplace</p>
+          <h2 id="from-students-heading">From students</h2>
+        </div>
+        <a className="btn-link" href="#marketplace">Browse all student offers</a>
       </div>
       <div className="market-grid">{listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}</div>
     </section>
@@ -86,22 +92,76 @@ function FromStudents({ search }: { search: string }) {
 function SignInPrompt() {
   const [error, setError] = useState('');
   return (
-    <div className="notice sign-in-prompt" role="status">
+    <div className="notice notice-info sign-in-prompt" role="status">
       <p>Sign in with your campus account to reserve. You can hold up to three items at a time at each shop.</p>
       {demoMode ? (
-        <label>Local demo student
+        <label className="inline-select-label">
+          <span>Local demo student</span>
           <select className="field-control" defaultValue="" onChange={(event) => setDemoIdentity(event.target.value as DemoIdentity)}>
             <option value="" disabled>Choose an account</option>
             <option value="asha">Asha</option><option value="ravi">Ravi</option><option value="neha">Neha</option>
           </select>
         </label>
       ) : (
-        <button type="button" className="reserve" onClick={() => void startSignIn().catch((cause: Error) => setError(cause.message))}>
+        <button type="button" className="btn btn-primary" onClick={() => void startSignIn().catch((cause: Error) => setError(cause.message))}>
           Campus sign-in
         </button>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="notice error">{error}</p>}
     </div>
+  );
+}
+
+function PassCard({
+  entry,
+  reserving,
+  onRetry,
+}: {
+  entry: Attempt;
+  reserving?: string;
+  onRetry: (entry: Attempt) => void;
+}) {
+  const { reservation } = entry;
+  const state = reservation?.status === 'HELD' && !reservation.setAsideAt ? 'waiting' : (reservation?.status ?? 'PENDING').toLowerCase();
+  const badgeTone: BadgeTone = !reservation ? 'pending'
+    : reservation.status === 'HELD' ? (reservation.setAsideAt ? 'active' : 'pending')
+      : reservation.status === 'EXPIRED' ? 'expired'
+        : reservation.status === 'RELEASED' ? 'unavailable' : 'neutral';
+
+  return (
+    <article className={`pass pass-${state}`}>
+      <div className="pass-head">
+        <div className="pass-status-row">
+          <StatusBadge tone={badgeTone}>
+            {!reservation ? 'Pending confirmation'
+              : reservation.status !== 'HELD' ? statusLabel[reservation.status]
+                : reservation.setAsideAt ? 'Set aside for you' : 'Waiting for shop'}
+          </StatusBadge>
+          {entry.sample && <StatusBadge tone="limited">Sample</StatusBadge>}
+        </div>
+        {reservation ? (
+          <p className="pass-code"><span className="visually-hidden">Pickup code </span>{groupCode(reservation.code)}</p>
+        ) : (
+          <button type="button" className="btn btn-primary btn-sm" disabled={!!reserving} onClick={() => onRetry(entry)}>
+            {reserving === entry.itemId ? 'Reserving…' : 'Retry reservation'}
+          </button>
+        )}
+      </div>
+      <div className="pass-body">
+        <h3>{entry.itemName}</h3>
+        {reservation?.status === 'HELD' && (
+          <dl className="pass-fields">
+            {reservation.expiresAt && (
+              <div><dt>Collect by</dt><dd><time dateTime={reservation.expiresAt}>{until(reservation.expiresAt)}</time></dd></div>
+            )}
+            {reservation.setAsideAt && (
+              <div><dt>Set aside</dt><dd><time dateTime={reservation.setAsideAt}>{until(reservation.setAsideAt)}</time></dd></div>
+            )}
+            <div><dt>Hours</dt><dd>{entry.pickupWindow}</dd></div>
+          </dl>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -122,12 +182,11 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
 
   useEffect(() => {
     const sync = () => {
-      // A different account (or none) has its own passes.
       saved.current = restoreAttempts();
       setAttempts(saved.current);
       if (!signedIn()) return;
       setNeedSignIn(false);
-      void refreshReservations(); // passes made on another device appear as soon as the student signs in
+      void refreshReservations();
     };
     const route = () => setItemRoute(readItemRoute());
     window.addEventListener('marketplace-session-change', sync);
@@ -169,13 +228,12 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
     checking.current = true;
     setRefreshing(true);
     setRefreshError('');
-    setNotice(''); // a "held" banner from earlier may no longer be true
-    // The account knows every hold, including ones made on another phone or before this browser was cleared.
+    setNotice('');
     const fresh = new Set<string>();
     if (account) {
       try {
         const passes = await getMyReservations();
-        for (const pass of [...passes].reverse()) { // oldest first, so the newest ends up on top
+        for (const pass of [...passes].reverse()) {
           const entry = saved.current.find(({ id }) => id === pass.id);
           update({ ...(entry ?? { id: pass.id, itemId: pass.itemId, itemName: pass.itemName, pickupWindow: pass.pickupWindow, sample: pass.sample }), reservation: pass });
           fresh.add(pass.id);
@@ -202,7 +260,6 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
   useEffect(() => {
     if (!active) return;
     void refreshReservations();
-    // Coming back to the tab is when a student checks whether the shop has set it aside.
     const onFocus = () => void refreshReservations();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
@@ -239,7 +296,6 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
         : `${item.name} reservation is ${statusLabel[reservation.status].toLowerCase()}.`);
       void catalog.refresh();
     } catch (error) {
-      // Only a definite rejection drops the attempt; a throttled one keeps its id for "Retry reservation".
       if (error instanceof ApiError && error.status < 500 && error.status !== 429) {
         const id = attempt.id;
         save(saved.current.filter((entry) => entry.id !== id || entry.reservation));
@@ -248,7 +304,7 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
         setReserveError(soldOut ? 'Just sold out' : error.message);
         if (soldOut) void catalog.refresh();
       } else {
-        setReserveError('Reservation confirmation is pending. Retry it from My reservations.');
+        setReserveError('Reservation confirmation is pending. Retry it from your pickup passes.');
       }
     } finally {
       submitting.current = false;
@@ -262,7 +318,6 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
   const visibleItems = catalog.items.filter((item) => (!course || item.course === course)
     && `${item.name} ${item.course ?? ''}`.toLowerCase().includes(search));
   const windows = new Set(catalog.items.map((item) => item.pickupWindow));
-  // Items carry their own pickup hours; a shop with no items yet shows its own.
   const sharedWindow = windows.size === 1 ? [...windows][0] : windows.size === 0 ? shops.current?.pickupWindow || undefined : undefined;
   const sampleStock = catalog.items.some((item) => item.sample);
 
@@ -274,189 +329,280 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
   const reserveButton = (item: Item, label?: string) => {
     const { pending, held } = holdFor(item);
     return (item.stock > 0 || pending) && (
-      <button type="button" className="reserve" disabled={!!reserving} onClick={() => void reserve(item)}>
+      <button type="button" className="btn btn-primary" disabled={!!reserving} onClick={() => void reserve(item)}>
         {reserving === item.id ? 'Reserving…' : pending ? 'Retry' : held ? 'Reserve another' : label ?? 'Reserve'}
       </button>
     );
   };
+
   const detail = itemRoute && catalog.items.find(({ id }) => id === itemRoute.itemId);
+  const spotlightItem = !filtering && !itemRoute
+    ? (catalog.items.find((item) => item.photoUrl && item.stock > 0) ?? catalog.items.find((item) => item.stock > 0) ?? catalog.items[0])
+    : undefined;
+  const showLeadFeature = !filtering && visibleItems.length >= 5;
+
+  const activePasses = attempts.filter((entry) => !entry.reservation || entry.reservation.status === 'HELD');
+  const pastPasses = attempts.filter((entry) => entry.reservation && entry.reservation.status !== 'HELD');
+  const retryPass = (entry: Attempt) => void reserve({
+    id: entry.itemId, name: entry.itemName, pickupWindow: entry.pickupWindow, sample: entry.sample,
+  });
 
   return (
-    <>
-      {itemRoute ? <a className="back-link" href="#">← All items{shops.current ? ` at ${shops.current.name}` : ''}</a> : (
-        <div className="find page-header">
-          <h1 className="page-title"><label htmlFor="item-search">What do you need for class?</label></h1>
-          <input id="item-search" className="search-control" type="search" placeholder="Lab record book, drafter, graph paper" autoComplete="off"
-            value={query} onChange={(event) => setQuery(event.target.value)} />
-          <div className="courses text-tabs" role="group" aria-label="Filter by course">
-            <button type="button" aria-pressed={!course} onClick={() => setCourse(undefined)}>all</button>
-            {courses.map((name) => (
-              <button type="button" key={name} aria-pressed={course === name} onClick={() => setCourse(name)}>
-                {name.toLowerCase()}
-              </button>
-            ))}
-            <span className="count" aria-live="polite">{visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}</span>
-          </div>
+    <div className="storefront">
+      {itemRoute ? (
+        <div className="detail-shell">
+          <a className="back-link" href="#">
+            <ArrowLeftIcon />
+            <span>All items{shops.current ? ` at ${shops.current.name}` : ''}</span>
+          </a>
         </div>
+      ) : (
+        <section className="store-hero" aria-label="Discover campus supplies">
+          <div className="store-hero-copy">
+            <div className="shop-meta-bar">
+              <span className="section-kicker">{shops.current?.name ?? 'Campus stationery shop'}</span>
+              {sharedWindow && <span className="shop-hours">Open {sharedWindow}</span>}
+              {sampleStock && <StatusBadge tone="limited">Sample stock</StatusBadge>}
+            </div>
+            <h1 className="hero-title">
+              Course supplies, <em className="serif-accent">reserved before class.</em>
+            </h1>
+            <p className="hero-subtitle">
+              Check real-time shelf stock, hold what you need with a 6-digit pickup code, and pay in person at the counter.
+            </p>
+            <div className="store-search-row">
+              <div className="search-field">
+                <SearchIcon />
+                <label htmlFor="item-search" className="visually-hidden">Search shop catalog</label>
+                <input
+                  id="item-search"
+                  className="field-control search-input"
+                  type="search"
+                  placeholder="Search lab records, drafters, calculators…"
+                  autoComplete="off"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+                {query && (
+                  <button type="button" className="btn-link search-clear" onClick={() => setQuery('')}>Clear</button>
+                )}
+              </div>
+              {shops.list.length > 1 && (
+                <label className="shop-picker">
+                  <span>Shop</span>
+                  <select className="field-control" value={shopId} onChange={(event) => shops.choose(event.target.value)}>
+                    {shops.list.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+          </div>
+
+          {spotlightItem && (
+            <aside className="hero-spotlight" aria-label="Featured supply">
+              <a className="spotlight-media" href={itemHref(spotlightItem, shopId)}>
+                <Photo item={spotlightItem} />
+              </a>
+              <div className="spotlight-body">
+                <div className="spotlight-top">
+                  <span className="section-kicker">Featured pick</span>
+                  <StatusBadge tone={stockTone(availability(spotlightItem.stock).level)}>
+                    {availability(spotlightItem.stock).text}
+                  </StatusBadge>
+                </div>
+                <h2><a href={itemHref(spotlightItem, shopId)}>{spotlightItem.name}</a></h2>
+                <div className="spotlight-foot">
+                  <p className="price price-featured"><Rupees value={spotlightItem.price} /></p>
+                  <div className="spotlight-actions">
+                    {reserveButton(spotlightItem)}
+                    <a className="btn btn-outline" href={itemHref(spotlightItem, shopId)}>Details</a>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          )}
+        </section>
       )}
 
-      {/* The new pass is the visible confirmation; announce it without shifting the page. */}
       <p className="visually-hidden" role="status">{notice}</p>
       {reserveError && <p className="notice error" role="alert">{reserveError}</p>}
       {needSignIn && <SignInPrompt />}
 
-      <div className={filtering || itemRoute ? 'student-layout is-filtering' : 'student-layout'}>
-        {itemRoute ? (
-          <article className="item-page">
-            {!detail ? (
-              catalog.loading ? <p role="status" className="hint">Loading the item…</p> : (
-                <div className="empty"><p>This item isn’t in the shop’s catalog any more.</p><a href="#">See what’s on the shelf</a></div>
-              )
-            ) : (() => {
-              const stock = availability(detail.stock);
-              const { held } = holdFor(detail);
-              return (
-                <div className="item-layout">
-                  <Photo item={detail} large />
-                  <div className="item-details">
-                    {detail.course && <p className="entry-course">{detail.course}</p>}
-                    <h1 className="page-title item-title">{detail.name}</h1>
-                    <p className="price item-price"><Rupees value={detail.price} /></p>
-                    <p className={`availability ${stock.level}`}><span className="dot" aria-hidden="true" />{stock.text}</p>
-                    <dl className="item-facts">
-                      {shops.current && <div><dt>Pick up at</dt><dd>{shops.current.name}</dd></div>}
-                      {detail.pickupWindow && <div><dt>Open</dt><dd>{detail.pickupWindow}</dd></div>}
-                      <div><dt>Shelf counted</dt><dd><time dateTime={detail.confirmedAt}>{age(detail.confirmedAt)}</time></dd></div>
-                    </dl>
-                    {held && <p className="notice success">Held for you. Show code <strong>{groupCode(held.code)}</strong> at the counter.</p>}
-                    {detail.sample && <p className="pass-sample">Sample stock, not a real shop item</p>}
-                    <div className="item-reserve">
-                      <p className="price"><Rupees value={detail.price} /></p>
-                      {reserveButton(detail, 'Reserve for pickup') || <p className="hint">Sold out. Check back after the next delivery.</p>}
-                    </div>
-                    <p className="hint">You pay at the counter when you collect. The shop holds it until the time on your pass.</p>
-                  </div>
-                </div>
-              );
-            })()}
-          </article>
-        ) : (
-          <div className="catalog-column">
-            <section className="sheet sheet-ruled" aria-labelledby="shop-heading">
-              <div className="sheet-head">
-                <div className="sheet-title">
-                  <h2 id="shop-heading">{shops.current?.name ?? 'Campus stationery shop'}</h2>
-                  {sharedWindow && <p className="hours">Open {sharedWindow}</p>}
-                </div>
-                {shops.list.length > 1 && (
-                  <label className="shop-picker">Shop
-                    <select value={shopId} onChange={(event) => shops.choose(event.target.value)}>
-                      {shops.list.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
-                    </select>
-                  </label>
-                )}
-                {sampleStock && <span className="sample-flag">Sample stock</span>}
-                <button type="button" className="text-button" disabled={catalog.loading} onClick={() => void catalog.refresh()}>
-                  {catalog.loading ? 'Refreshing…' : 'Refresh stock'}
-                </button>
-              </div>
-              {catalog.error && <p className="notice error" role="alert">{catalog.error}</p>}
-              {catalog.loading && catalog.items.length === 0 && (
-                <ul className="entries" aria-busy="true" aria-label="Loading items">
-                  {[0, 1, 2, 3].map((n) => <li className="entry skeleton" key={n}><span className="entry-photo" /><span /><span /><span /></li>)}
-                </ul>
-              )}
-              {!catalog.loading && !catalog.error && visibleItems.length === 0 && (
-                <div className="empty">
-                  <p>{search || course ? 'Nothing at this shop matches.' : 'The shop hasn’t listed anything yet.'}</p>
-                  {(search || course) && (
-                    <button type="button" className="text-button" onClick={() => { setQuery(''); setCourse(undefined); }}>Show everything</button>
-                  )}
-                </div>
-              )}
-              <ul className="entries">
-                {visibleItems.map((item) => {
-                  const { held } = holdFor(item);
-                  const stock = availability(item.stock);
-                  const href = itemHref(item, shopId);
-                  return (
-                    <li className="entry" key={item.id}>
-                      <a className="entry-photo-link" href={href} tabIndex={-1} aria-hidden="true"><Photo item={item} /></a>
-                      {item.course && <p className="entry-course">{item.course}</p>}
-                      <h2 className="entry-name"><a href={href}>{item.name}</a></h2>
-                      <p className="entry-price price"><Rupees value={item.price} /></p>
-                      {reserveButton(item)}
-                      <p className={`availability ${stock.level}`}><span className="dot" aria-hidden="true" />{stock.text}</p>
-                      <p className="entry-meta">
-                        {held ? <>Held for you, code {groupCode(held.code)}</> : <>Counted <time dateTime={item.confirmedAt}>{age(item.confirmedAt)}</time></>}
-                        {!sharedWindow && <>, open {item.pickupWindow}</>}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-            {search && <FromStudents search={search} />}
-          </div>
-        )}
-
-        <aside className="panel panel-tinted passes" aria-labelledby="passes-heading">
-          <div className="passes-head">
+      {/* Pickup passes stay accessible without burying the storefront */}
+      <section className={`passes-band${activePasses.length ? ' has-active' : ''}`} aria-labelledby="passes-heading">
+        <div className="passes-band-head">
+          <div className="passes-title-group">
+            <PassIcon />
             <div>
-              <h2 id="passes-heading">Your pickup passes</h2>
-              <p className="hint">Refresh to check if your item is set aside. Show your code at the counter.</p>
+              <h2 id="passes-heading">
+                Your pickup passes
+                {activePasses.length > 0 && <span className="tally">{activePasses.length}</span>}
+              </h2>
+              <p className="hint">
+                {activePasses.length > 0
+                  ? 'Show your 6-digit code at the counter. Refresh to check if your unit is set aside.'
+                  : 'Nothing reserved yet. Tap Reserve on any item and your counter pass appears here.'}
+              </p>
             </div>
+          </div>
+          <div className="passes-controls">
             {attempts.length > 0 && (
-              <button type="button" className="text-button" disabled={refreshing} onClick={() => void refreshReservations()}>
-                {refreshing ? 'Checking…' : 'Refresh'}
+              <button type="button" className="btn btn-outline btn-sm" disabled={refreshing} onClick={() => void refreshReservations()}>
+                {refreshing ? 'Checking…' : 'Refresh passes'}
               </button>
             )}
           </div>
-          {refreshError && <p className="notice error" role="alert">{refreshError}</p>}
-          {attempts.length === 0 && (
-            <p className="passes-empty">Nothing reserved yet. Tap Reserve on an item and its pass appears here.</p>
-          )}
-          <div className="pass-stack">
-            {attempts.map((entry) => {
-              const { reservation } = entry;
-              const state = reservation?.status === 'HELD' && !reservation.setAsideAt ? 'waiting' : (reservation?.status ?? 'PENDING').toLowerCase();
-              return (
-                <article className={`pass pass-${state}`} key={entry.id}>
-                  <div className="pass-head">
-                    <p className="pass-status">
-                      {!reservation ? 'Not confirmed yet'
-                        : reservation.status !== 'HELD' ? statusLabel[reservation.status]
-                          : reservation.setAsideAt ? 'Set aside for you' : 'Reserved, waiting for the shop'}
+        </div>
+        {refreshError && <p className="notice error" role="alert">{refreshError}</p>}
+        {activePasses.length > 0 && (
+          <div className="pass-grid">
+            {activePasses.map((entry) => (
+              <PassCard key={entry.id} entry={entry} reserving={reserving} onRetry={retryPass} />
+            ))}
+          </div>
+        )}
+        {pastPasses.length > 0 && (
+          <details className="passes-history">
+            <summary>Past reservations ({pastPasses.length})</summary>
+            <div className="pass-grid">
+              {pastPasses.map((entry) => (
+                <PassCard key={entry.id} entry={entry} reserving={reserving} onRetry={retryPass} />
+              ))}
+            </div>
+          </details>
+        )}
+      </section>
+
+      {itemRoute ? (
+        <article className="item-detail-page">
+          {!detail ? (
+            catalog.loading ? <p role="status" className="hint">Loading item details…</p> : (
+              <div className="empty-panel">
+                <p>This item isn’t in the shop’s catalog any more.</p>
+                <a className="btn btn-outline" href="#">See what’s on the shelf</a>
+              </div>
+            )
+          ) : (() => {
+            const stock = availability(detail.stock);
+            const { held } = holdFor(detail);
+            return (
+              <div className="item-detail-grid">
+                <div className="item-detail-media">
+                  <Photo item={detail} size="detail" />
+                </div>
+                <div className="item-detail-info">
+                  {detail.course && <p className="section-kicker">{detail.course}</p>}
+                  <h1 className="detail-title">{detail.name}</h1>
+                  <div className="detail-price-row">
+                    <p className="price price-detail"><Rupees value={detail.price} /></p>
+                    <StatusBadge tone={stockTone(stock.level)}>{stock.text}</StatusBadge>
+                  </div>
+                  <dl className="facts-table">
+                    {shops.current && <div><dt>Pick up at</dt><dd>{shops.current.name}</dd></div>}
+                    {detail.pickupWindow && <div><dt>Open</dt><dd>{detail.pickupWindow}</dd></div>}
+                    <div><dt>Shelf counted</dt><dd><time dateTime={detail.confirmedAt}>{age(detail.confirmedAt)}</time></dd></div>
+                  </dl>
+                  {held && (
+                    <p className="notice success">
+                      Held for you. Show code <strong>{groupCode(held.code)}</strong> at the counter.
                     </p>
-                    {reservation ? (
-                      <p className="pass-code"><span className="visually-hidden">Pickup code </span>{groupCode(reservation.code)}</p>
-                    ) : (
-                      <button type="button" className="reserve" disabled={!!reserving} onClick={() => void reserve({
-                        id: entry.itemId, name: entry.itemName, pickupWindow: entry.pickupWindow, sample: entry.sample,
-                      })}>{reserving === entry.itemId ? 'Reserving…' : 'Retry reservation'}</button>
+                  )}
+                  {detail.sample && <p className="hint">Sample stock, not a real shop item.</p>}
+                  <div className="item-reserve">
+                    <p className="price"><Rupees value={detail.price} /></p>
+                    {reserveButton(detail, 'Reserve for pickup') || (
+                      <p className="hint">Sold out. Check back after the next delivery.</p>
                     )}
                   </div>
-                  <div className="pass-body">
-                    <h3>{entry.itemName}</h3>
-                    {reservation?.status === 'HELD' && (
-                      <dl className="pass-fields">
-                        {reservation.expiresAt && (
-                          <div><dt>Collect by</dt><dd><time dateTime={reservation.expiresAt}>{until(reservation.expiresAt)}</time></dd></div>
-                        )}
-                        {reservation.setAsideAt && (
-                          <div><dt>Set aside</dt><dd><time dateTime={reservation.setAsideAt}>{until(reservation.setAsideAt)}</time></dd></div>
-                        )}
-                        <div><dt>Hours</dt><dd>{entry.pickupWindow}</dd></div>
-                      </dl>
-                    )}
-                    {entry.sample && <p className="pass-sample">Sample stock, not a real hold</p>}
+                  <p className="hint">You pay at the counter when you collect. The shop holds it until the time on your pass.</p>
+                </div>
+              </div>
+            );
+          })()}
+        </article>
+      ) : (
+        <section className="catalog-section" aria-labelledby="catalog-heading">
+          <div className="catalog-toolbar">
+            <div>
+              <h2 id="catalog-heading" className="section-title">
+                {course ? course : search ? `Matches for “${query.trim()}”` : 'Shop catalog'}
+              </h2>
+            </div>
+            <div className="course-filter-bar">
+              <div className="filter-tabs" role="group" aria-label="Filter by course">
+                <button type="button" aria-pressed={!course} onClick={() => setCourse(undefined)}>All</button>
+                {courses.map((name) => (
+                  <button type="button" key={name} aria-pressed={course === name} onClick={() => setCourse(name)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <span className="count" aria-live="polite">
+                {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}
+              </span>
+              <button type="button" className="btn-link" disabled={catalog.loading} onClick={() => void catalog.refresh()}>
+                {catalog.loading ? 'Refreshing…' : 'Refresh stock'}
+              </button>
+            </div>
+          </div>
+
+          {catalog.error && <p className="notice error" role="alert">{catalog.error}</p>}
+          {catalog.loading && catalog.items.length === 0 && (
+            <ul className="product-grid" aria-busy="true" aria-label="Loading items">
+              {[0, 1, 2, 3].map((n) => (
+                <li className="product-card skeleton-card" key={n}>
+                  <span className="skeleton-media" />
+                  <div className="skeleton-body"><span /><span /><span /></div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!catalog.loading && !catalog.error && visibleItems.length === 0 && (
+            <div className="empty-panel">
+              <p>{search || course ? 'Nothing at this shop matches your search.' : 'The shop hasn’t listed anything yet.'}</p>
+              {(search || course) && (
+                <button type="button" className="btn btn-outline" onClick={() => { setQuery(''); setCourse(undefined); }}>
+                  Show everything
+                </button>
+              )}
+            </div>
+          )}
+
+          <ul className="product-grid">
+            {visibleItems.map((item, index) => {
+              const { held } = holdFor(item);
+              const stock = availability(item.stock);
+              const href = itemHref(item, shopId);
+              const featured = showLeadFeature && index === 0;
+              return (
+                <li className={`product-card${featured ? ' is-featured' : ''}`} key={item.id}>
+                  <a className="product-media-link" href={href} tabIndex={-1} aria-hidden="true">
+                    <Photo item={item} />
+                  </a>
+                  <div className="product-body">
+                    <div className="product-meta-top">
+                      <span className="product-category">{item.course || 'Campus supply'}</span>
+                      <StatusBadge tone={stockTone(stock.level)}>{stock.text}</StatusBadge>
+                    </div>
+                    <h3 className="product-title"><a href={href}>{item.name}</a></h3>
+                    <p className="product-submeta">
+                      {held ? <>Held for you · code <strong>{groupCode(held.code)}</strong></> : <>Counted <time dateTime={item.confirmedAt}>{age(item.confirmedAt)}</time></>}
+                      {!sharedWindow && <> · {item.pickupWindow}</>}
+                    </p>
+                    <div className="product-footer">
+                      <p className={`price${featured ? ' price-featured' : ''}`}><Rupees value={item.price} /></p>
+                      {reserveButton(item)}
+                    </div>
                   </div>
-                </article>
+                </li>
               );
             })}
-          </div>
-        </aside>
-      </div>
-    </>
+          </ul>
+
+          {search && <FromStudents search={search} />}
+        </section>
+      )}
+    </div>
   );
 }
