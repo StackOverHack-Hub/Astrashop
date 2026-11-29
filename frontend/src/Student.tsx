@@ -579,7 +579,7 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
                 </div>
                 <div className="item-detail-info">
                   {detail.course && <p className="section-kicker">{detail.course}</p>}
-                  <h1 className="detail-title">{detail.name}</h1>
+                  <h1 className="detail-title item-title">{detail.name}</h1>
                   <div className="detail-price-row">
                     <p className="price price-detail"><Rupees value={detail.price} /></p>
                     <StatusBadge tone={stockTone(stock.level)}>{stock.text}</StatusBadge>
