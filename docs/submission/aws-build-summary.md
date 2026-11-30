@@ -1,50 +1,62 @@
-# Astrashop AWS build summary
+# Astrashop Build Summary
 
-**Deployment.** [Live Astrashop pilot](https://main.d122punxfnd0ue.amplifyapp.com/) in `ap-southeast-2` (Sydney), using release `181c9ad5eb9cce7c5fa9edb4e4974d294f4929e1`. The catalog contains labeled sample stock. See the [deployment record](../production/DEPLOYMENT.md) for verified checks and remaining account tests.
+We developed Astrashop from an exact-item reservation workflow into a campus shop and student exchange prototype. The current interface is deployed on AWS. This summary explains the build process, key engineering decisions, and the checks completed before release.
 
-```mermaid
-flowchart TD
-    Browser[Student or shop browser] -->|Load web app| Hosting[Amplify Hosting]
-    Browser -->|Campus sign-in| Cognito[Cognito]
-    Browser -->|HTTPS JSON and access token| Api[Shop and marketplace HTTP APIs]
-    Api --> Shop[Shop Lambda]
-    Api --> Market[Marketplace Lambda]
-    Shop --> Items[DynamoDB items, reservations and tenancy]
-    Market --> Offers[DynamoDB marketplace]
-    Market --> Limits[Private ElastiCache Valkey limiter]
-    Shop --> Photos[Private S3 photos]
-    Browser --> CDN[CloudFront photos]
-    CDN --> Photos
-    Schedule[EventBridge every 10 min] -->|Expire overdue holds| Shop
-    Shop -.-> Watch[CloudWatch logs, metrics and alarms]
-    Market -.-> Watch
-```
+## Define the main journey
 
-## Request flow
+We started with one student searching for a course supply, reserving a unit, and collecting it from a shop. We defined the catalog and reservation API contract before connecting the two interfaces. The local server runs the actual request handlers with disposable in-memory stores, so we could test complete flows without changing production data.
 
-1. The browser loads the static React app from Amplify. The public shop API reads the catalog, stock counts, confirmation times, and pickup windows from DynamoDB. The pilot has 12 labeled sample items.
-2. Students sign in through Cognito before reserving. Self-signup accepts the `adypu.edu.in` email domain. For each hold, the browser sends a UUID and item ID. One DynamoDB transaction reduces stock, creates the hold, and enforces the limit of three active holds per student per shop. A retry with the same UUID returns the existing hold.
-3. Staff sign in through the same pool. The shop Lambda checks their shop role before it changes inventory or pickups. A stock recount includes the expected version, so a concurrent reservation causes the recount to fail safely. Collect, release, and expiry close a hold once. Staff actions create audit records. The legacy shared counter key is disabled on this deployment.
-4. EventBridge runs hold expiry every 10 minutes. The shop Lambda marks overdue holds `EXPIRED` and returns stock in a transaction. The counter lists physical returns until staff confirm that each item is back on the shelf.
-5. The marketplace Lambda serves student listings, profiles, saved offers, messages, reviews, and moderation routes. DynamoDB stores the records. A private Valkey cache applies per-user and per-network request limits. Failed limiter checks refuse writes. The initial marketplace has no listings.
+## Protect inventory and retries
 
-## What each service does
+We built the shop API in Node.js 22. A DynamoDB transaction reduces stock and creates the reservation together. Conditional writes protect the last unit and the limit of three active holds per student per shop. The client reuses a request ID after a lost response. Shelf recounts include the expected version, so a concurrent reservation cannot be overwritten. Collection, release, and expiry can close each hold only once.
 
-| AWS service | Feature and data | Why it fits | Cost, security, or reliability |
-| --- | --- | --- | --- |
-| **Amplify Hosting** | Serves the compiled frontend over HTTPS. | No application server is needed for static files. | CSP, HSTS, `nosniff`, and frame restrictions are configured. Public settings contain API origins and Cognito client details. |
-| **API Gateway HTTP APIs** | Route shop and marketplace requests to their Lambda functions. | Provides HTTPS endpoints and Cognito token checks. | CORS allows only the live frontend. Shop throttles target 200 requests/s with a burst of 400. Marketplace throttles target 35 requests/s with a burst of 70. These are best-effort limits. |
-| **AWS Lambda** | Runs shop, marketplace, and signup validation code on Node.js 22. | Handles requests without a continuously running app server. | Execution roles restrict data access to the required tables, indexes, and photo prefix. Logs are retained for 30 days. |
-| **Amazon DynamoDB** | Stores all application records in four tables. | Conditional transactions protect inventory, hold limits, and state changes. | On-demand capacity, point-in-time recovery, and retained tables protect the data. |
-| **Amazon Cognito** | Provides campus accounts and role groups. | Both APIs use the same user pool. | OAuth authorization code flow uses PKCE. Shop roles are checked against current tenancy records. |
-| **ElastiCache and Secrets Manager** | Run the private Valkey limiter and store its password. | Reuses the Redis token-bucket implementation. | TLS, private subnets, and a restricted cache user protect access. Valkey reduces the minimum storage charge. |
-| **S3 and CloudFront** | Store and serve item photos. | Keeps image storage separate from the API. | S3 is private. CloudFront uses origin access control. The API validates image contents and size. |
-| **EventBridge and CloudWatch** | Schedule expiry and record logs, metrics, and alarms. | Provides operations support without a separate worker server. | Alarms cover server errors, expiry heartbeat, hold-count mismatches, billing signatures, and limiter failures. Email alerts are not configured. |
+## Add accounts and shared campus services
 
-## Deployment and verification
+We added Cognito campus sign-in, account-bound pickup passes, and roles for staff, owners, moderators, and platform administrators. Shop permissions come from tenancy records. The marketplace adds listings, profiles, saved offers, comments, private messages, confirmed exchanges, buyer reviews, and moderation. A private Valkey service applies request limits.
 
-Two SAM stacks provision the backend and share the Cognito pool. The deployment script builds and uploads the frontend to Amplify. Both stacks reached `CREATE_COMPLETE`, and Amplify job `1` succeeded on 28 November 2026. The AWS account permits Sydney and refused the attempted Mumbai region.
+## Build and review the interface
 
-The backend passed 89 tests, with three local-service tests skipped. All eight client tests and both production frontend builds passed. Both SAM templates passed lint validation. Ten live checks passed for public reads, private-route rejection, CORS, and frontend security headers. A browser loaded the catalog, item page, marketplace, and Cognito sign-in. A manual expiry sweep returned successfully.
+We used React, TypeScript, and Vite for the responsive web app. The redesign introduced a shared teal and cream interface, product photography, marketplace navigation, and a separate staff workspace. We fixed account-switch response races, malformed item links, item error recovery, sign-in focus, and text overflow. A later review fixed accessible link names, heading levels, stock form semantics, and text contrast.
 
-The expiry heartbeat also appeared in CloudWatch. The initial platform administrator account was created and invited by email. Its first sign-in and password setup are pending. An authenticated reservation and staff workflow still need a real campus account. No shop owner has been assigned. Phone photo upload and Razorpay events remain unverified. The billing webhook is disabled until a secret is configured. AWS credits cover eligible usage while available; inspect actual service costs in AWS Billing. The linked email listed 27 November 2026 as the challenge deadline, before this deployment.
+## Deploy and verify the release
+
+SAM and CloudFormation provision the backend. We deployed the services in Sydney and published the revised frontend through AWS CloudShell and Amplify. On 30 November 2026, Amplify job 2 succeeded for source commit aa7de7f9daf905d99b03a8f5e3119bbb3534ed55. We matched the public HTML, JavaScript, and CSS hashes to the tested build, then checked the live catalog, item pages, marketplace, sign-in gates, and Cognito redirect.
+
+<!-- pagebreak -->
+
+## AWS architecture
+
+The browser loads the interface from Amplify and calls the shop and marketplace APIs over HTTPS. API Gateway routes each request to Lambda. The functions check identity and permissions before reading or changing DynamoDB records.
+
+| Layer | Implementation |
+| --- | --- |
+| Web interface | Amplify Hosting with React, TypeScript, and Vite |
+| Identity | Cognito campus accounts with OAuth authorization code flow and PKCE |
+| Requests | API Gateway HTTP APIs and Node.js 22 Lambda functions |
+| Application records | Four DynamoDB tables for items, reservations, tenancy, and marketplace data |
+| Request limits | Private ElastiCache Serverless for Valkey and Secrets Manager |
+| Uploaded photos | Private S3 storage delivered through CloudFront |
+| Operations | EventBridge hold expiry and CloudWatch logs, metrics, and alarms |
+| Delivery | SAM, CloudFormation, and GitHub Actions |
+
+## Validation completed
+
+All 19 frontend tests and 89 default backend tests passed locally. Three service-dependent tests were skipped in that command. The real-service CI job passed. All six CI jobs passed for the released source, including service integration, browser regressions, templates, and container stress and recovery.
+
+Twelve feature workflow groups, ten browser regression groups, and 42 axe scans passed. Accessibility checks covered desktop and phone layouts, headings, contrast, form semantics, and button hover states. The results apply to the checked states.
+
+Live public API reads returned HTTP 200. Private reservation and inbox routes returned HTTP 401 without a token. CORS allowed the production origin. The site retained CSP, HSTS, and nosniff headers. The deployed browser checks recorded no page errors.
+
+## Current scope and next step
+
+The live catalog uses sample stock and labelled reference photos. Complete authenticated flows were tested with local demo accounts. A production reservation and handover still need a real campus account and an assigned shop team. Supply payments take place at the counter. A supervised campus pilot should measure confirmation time, completed pickups, and no-shows.
+
+## Project access and evidence
+
+Live prototype: https://main.d122punxfnd0ue.amplifyapp.com/
+
+Code repository: https://github.com/StackOverHack-Hub/Astrashop
+
+Release CI: https://github.com/StackOverHack-Hub/Astrashop/actions/runs/46444512562
+
+The repository contains the architecture, setup instructions, test scripts, release review, and deployment record under README.md and docs/.

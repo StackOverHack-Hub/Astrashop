@@ -1,18 +1,20 @@
-# Round 1 submission checklist
+# Astrashop Submission Package
 
-The official deadline is **30 November 2026, 11:59 p.m. IST**. The team’s submission target is **6 p.m. IST** that day.
+## Prepared materials
 
-## Assemble one Google Drive folder
+- [x] Live working prototype at https://main.d122punxfnd0ue.amplifyapp.com/.
+- [x] Idea brief with the problem, proposed solution, intended users, and evidence limits.
+- [x] Build summary with the development process, AWS architecture, and release checks.
+- [x] Public code repository at https://github.com/StackOverHack-Hub/Astrashop.
+- [x] Silent demo video export and final playback checks (1080p, 2 minutes 40 seconds, no audio track).
+- [x] Separate timed voice-over script.
 
-- [ ] **Live Prototype** · [LIVE AWS URL]. Open it from a phone and keep it accessible through **17 December 2026**.
-- [ ] **Idea Brief** · [FINAL DOCUMENT]. Covers the problem, intended users, workflow, and impact. Uses observed results or labelled usability findings.
-- [ ] **Build Summary** · [FINAL DOCUMENT]. Names the deployed AWS services and explains why they were used. Verify the diagram, request flow, and every technical claim against the release commit.
-- [ ] **Code Repository** · [REPO URL]. The judges can open it. Public visibility is encouraged. Verify setup instructions and remove any secrets or personal data from what is shared.
-- [ ] **Demo Video** · [VIDEO FILE]. Runs under three minutes and shows who it helps, the working prototype, and the evidence of impact.
+The generated files are in artifacts/submission-2026-11-30/final. The submission ZIP includes the final documents, video, links, and voice-over script. Source text remains in docs/submission.
 
-## Verify access and submit
+## Demo scope
 
-- [ ] Share the folder with **Viewer** access that lets judges open every item without a request.
-- [ ] Open the folder and each file and link in a signed-out window. Play the video. Open the live URL and try the student flow. If a judge needs a shop demonstration, document how to see it without exposing the shop key publicly.
-- [ ] Have the **AWS Builder Center alias**, idea, and live project URL ready for the form. Check student verification through SheerID and keep the Techfest Team ID handy.
-- [ ] The **team leader** pastes the Drive folder link into **Submission Link** on the official Techfest website and confirms the submission was accepted. Record [SUBMISSION TIME AND CONFIRMATION].
+Public browsing scenes use the live AWS site. Full account workflows use labelled local demo accounts. The catalog uses sample stock. A supervised campus pilot will measure field results.
+
+## Submission status
+
+The package is prepared for the team to upload through the submission portal.
