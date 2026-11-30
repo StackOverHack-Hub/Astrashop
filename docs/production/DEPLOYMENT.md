@@ -1,6 +1,8 @@
 # AWS pilot deployment
 
-Deployed on 28 November 2026 at 12:26 IST. The frontend release is commit `181c9ad5eb9cce7c5fa9edb4e4974d294f4929e1`. Amplify job `1` completed successfully. Both CloudFormation stacks reached `CREATE_COMPLETE`.
+The latest frontend release went live on 30 November 2026 at 20:52 IST. It uses commit `aa7de7f9daf905d99b03a8f5e3119bbb3534ed55`. Amplify job `2` reached `SUCCEED`.
+
+The backend was deployed on 28 November 2026 at 12:26 IST. Both CloudFormation stacks reached `CREATE_COMPLETE`. The 30 November release updated only the frontend.
 
 | Setting | Value |
 | --- | --- |
@@ -28,7 +30,17 @@ The site has 12 labeled sample items. These are not inventory from a real shop. 
 
 AWS credits cover eligible usage while they remain available. This deployment includes services that can incur charges. Check actual costs and the credit balance in AWS Billing.
 
-## Verification
+## Latest frontend verification
+
+- The production HTML, JavaScript, and CSS hashes match the tested build.
+- A fresh browser showed the new teal and cream interface with product photographs.
+- Catalog search, item details, the marketplace, signed-out saved offers, staff sign-in protection, and image credits passed live checks.
+- The campus sign-in page opened with the correct Cognito client, frontend callback, and S256 PKCE method.
+- Both public APIs returned HTTP 200. Private reservation and inbox routes returned HTTP 401 without a token. CORS allowed the exact production origin.
+- The live site retained CSP, HSTS, and `nosniff` headers. No browser errors were recorded.
+- All six CI jobs passed for the released source commit. The [release report](../reviews/ui-release-2026-11-30.md) records the full test results.
+
+## Initial deployment verification — 28 November
 
 - Backend: 89 tests passed. Three tests that need local services were skipped.
 - Client: all eight tests passed. The production frontend build passed locally and in CloudShell.
@@ -54,3 +66,5 @@ ASTRASHOP_REGION=ap-southeast-2 bash scripts/deploy-aws.sh
 The script reuses the Amplify app by name and the two stack names. It preserves existing catalog records when it seeds sample data. It saves public settings and stack outputs under `artifacts/` in CloudShell. It starts an Amplify deployment; check the returned job status before announcing the release.
 
 The GitHub repository is not connected to Amplify for automatic builds. A Git push alone does not update this site. Run the deployment script to publish a new release.
+
+For a frontend-only release, build `frontend/dist` with the current API and Cognito settings. Use Amplify `create-deployment`, upload a ZIP of the files inside `dist`, then call `start-deployment`. Wait for `SUCCEED` and verify the public asset hashes. The 30 November release used this method in AWS CloudShell and kept the existing custom headers.
