@@ -62,7 +62,10 @@ export function Notice({ error }: { error?: string }) {
   return error ? <p className="notice error" role="alert">{error}</p> : null;
 }
 
-export function ListingCard({ listing, featured = false, children }: { listing: Listing; featured?: boolean; children?: ReactNode }) {
+export function ListingCard({ listing, featured = false, headingLevel = 2, children }: {
+  listing: Listing; featured?: boolean; headingLevel?: 2 | 3; children?: ReactNode;
+}) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const isItem = listing.kind === 'item';
   const isFavor = listing.kind === 'favor';
   return (
@@ -82,7 +85,7 @@ export function ListingCard({ listing, featured = false, children }: { listing: 
         )}
       </div>
 
-      <h3 className="market-card-title"><a href={listingHref(listing.id)}>{listing.title}</a></h3>
+      <Heading className="market-card-title"><a href={listingHref(listing.id)}>{listing.title}</a></Heading>
 
       <p className={`price${featured ? ' price-featured' : ''}`}>
         {listing.pricePaise ? <Rupees value={listing.pricePaise / 100} /> : isFavor ? 'Community favor' : 'Free'}

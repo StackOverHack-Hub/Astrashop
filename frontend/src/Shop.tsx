@@ -415,11 +415,11 @@ export function Shop({ shop, accountManaged = false }: { shop?: { shopId: string
               {!catalog.loading && catalog.items.length === 0 && !catalog.error && <p className="empty-panel">No items to count yet.</p>}
               {catalog.loading && catalog.items.length === 0 && <p role="status" className="hint">Loading stock…</p>}
               {catalog.items.length > 0 && (
-                <div className="ledger-table" role="table" aria-label="Shelf count ledger">
-                  <div className="ledger-head" role="row">
-                    <span role="columnheader">Item</span>
-                    <span role="columnheader">Stock</span>
-                    <span role="columnheader" className="visually-hidden">Confirm</span>
+                <div className="ledger-table">
+                  <div className="ledger-head" aria-hidden="true">
+                    <span>Item</span>
+                    <span>Stock</span>
+                    <span className="visually-hidden">Confirm</span>
                   </div>
                   {catalog.items.map((item) => {
                     const dirty = item.id in drafts && drafts[item.id] !== String(item.stock);

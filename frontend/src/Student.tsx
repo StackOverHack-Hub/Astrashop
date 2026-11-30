@@ -100,7 +100,7 @@ function FromStudents({ search }: { search: string }) {
         </div>
         <a className="btn-link" href="#marketplace">Browse all student offers</a>
       </div>
-      <div className="market-grid">{listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}</div>
+      <div className="market-grid">{listings.map((listing) => <ListingCard key={listing.id} listing={listing} headingLevel={3} />)}</div>
     </section>
   );
 }
@@ -473,7 +473,7 @@ export function Student({ catalog, shops, active }: { catalog: Catalog; shops: S
 
           {spotlightItem && (
             <aside className="hero-spotlight" aria-label="Featured supply">
-              <a className="spotlight-media" href={itemHref(spotlightItem, shopId)}>
+              <a className="spotlight-media" href={itemHref(spotlightItem, shopId)} aria-label={`View ${spotlightItem.name}`}>
                 <Photo item={spotlightItem} />
               </a>
               <div className="spotlight-body">

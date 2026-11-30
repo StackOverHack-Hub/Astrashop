@@ -77,7 +77,7 @@ export function SellerDirectory() {
       <header className="section-head">
         <div>
           <p className="section-kicker">Campus community</p>
-          <h2 id="market-sellers">Explore sellers</h2>
+          <h1 id="market-sellers">Explore sellers</h1>
           <p className="hint">Meet the students behind the offers.</p>
         </div>
       </header>
@@ -90,7 +90,7 @@ export function SellerDirectory() {
             <div className="seller-card-head">
               <span className="seller-avatar seller-avatar-large" aria-hidden="true">{profile.name.slice(0, 1)}</span>
               <div>
-                <h3 className="market-card-title"><SellerLink seller={profile} fallback="Campus seller" /></h3>
+                <h2 className="market-card-title"><SellerLink seller={profile} fallback="Campus seller" /></h2>
                 {profile.programme && <p className="hint">{profile.programme}</p>}
               </div>
             </div>
@@ -124,7 +124,7 @@ export function SellerDetail({ id, member, profile: ownProfile, login, contact }
       </a>
       {profile.error && (
         <section className={seller ? 'market-section' : 'panel market-panel empty-panel'} aria-label="Seller profile error">
-          {!seller && <h2>Seller unavailable</h2>}
+          {!seller && <h1>Seller unavailable</h1>}
           <Notice error={profile.error} />
           <Retry busy={profile.busy} retry={profile.refresh} label="Retry profile" />
         </section>
@@ -138,17 +138,17 @@ export function SellerDetail({ id, member, profile: ownProfile, login, contact }
                 <span className="seller-avatar seller-avatar-large" aria-hidden="true">{seller.name.slice(0, 1)}</span>
                 <div>
                   <p className="section-kicker">Campus seller</p>
-                  <h2 id="seller-name" className="detail-title">{seller.name}</h2>
+                  <h1 id="seller-name" className="detail-title">{seller.name}</h1>
                   {seller.programme && <p className="hint">{seller.programme}</p>}
                 </div>
               </div>
               <Reputation profile={seller} />
-              <h3>About</h3>
+              <h2 className="market-subheading">About</h2>
               <p className="market-description">{seller.about || 'This seller has not added an introduction yet.'}</p>
             </section>
 
             <section className="panel market-section" aria-labelledby="seller-reviews">
-              <h3 id="seller-reviews">Confirmed reviews</h3>
+              <h2 id="seller-reviews" className="market-subheading">Confirmed reviews</h2>
               <Notice error={reviews.error} />
               {reviews.error && <Retry busy={reviews.busy} retry={reviews.refresh} label="Retry reviews" />}
               {reviews.data?.entries.length === 0 && <p className="hint">No reviews yet.</p>}
@@ -170,13 +170,13 @@ export function SellerDetail({ id, member, profile: ownProfile, login, contact }
           </div>
 
           <section className="market-section" aria-labelledby="seller-offers">
-            <header className="section-head"><h3 id="seller-offers">Active listings</h3></header>
+            <header className="section-head"><h2 id="seller-offers">Active listings</h2></header>
             <Notice error={offers.error} />
             {offers.error && <Retry busy={offers.busy} retry={offers.refresh} label="Retry listings" />}
             {offers.data?.entries.length === 0 && !offers.data.next && <p className="empty-panel">No active listings on this page.</p>}
             <div className="market-grid market-grid-2" aria-busy={offers.busy}>
               {offers.data?.entries.map((listing) => (
-                <ListingCard key={listing.id} listing={listing}>
+                <ListingCard key={listing.id} listing={listing} headingLevel={3}>
                   <a className="btn-link" href={`#marketplace/listing/${listing.id}`}>View listing</a>
                   {ownProfile?.id !== id && (
                     <button type="button" className="btn btn-outline btn-sm"
@@ -232,7 +232,7 @@ function ListingComments({ listing, member, login, profile, editProfile }: {
   return (
     <section className="panel market-section" aria-labelledby="listing-comments">
       <div className="panel-head">
-        <h3 id="listing-comments">Public comments</h3>
+        <h2 id="listing-comments">Public comments</h2>
         <p className="hint">Ask questions here. Arrange pickup or share contact details in a private message.</p>
       </div>
       <Notice error={comments.error || error} />
@@ -307,7 +307,7 @@ export function ListingDetail({ id, member, login, profile, editProfile, action 
       </a>
       {resource.error && (
         <section className={listing ? 'market-section' : 'panel market-panel empty-panel'} aria-label="Listing error">
-          {!listing && <h2>Listing unavailable</h2>}
+          {!listing && <h1>Listing unavailable</h1>}
           <Notice error={resource.error} />
           <Retry busy={resource.busy} retry={resource.refresh} label="Retry listing" />
         </section>
@@ -325,13 +325,13 @@ export function ListingDetail({ id, member, login, profile, editProfile, action 
                 <StatusBadge tone="unavailable">{listing.completedAt ? 'Exchange completed' : 'Listing closed'}</StatusBadge>
               )}
             </div>
-            <h2 className="detail-title">{listing.title}</h2>
+            <h1 className="detail-title">{listing.title}</h1>
             <p className="price price-detail">
               {listing.pricePaise ? <Rupees value={listing.pricePaise / 100} /> : listing.kind === 'favor' ? 'Community favor' : 'Free'}
             </p>
             <p className="market-byline">Listed by <SellerLink seller={listing.seller} fallback="Campus seller" /></p>
             <section aria-labelledby="listing-description">
-              <h3 id="listing-description">Description</h3>
+              <h2 id="listing-description" className="market-subheading">Description</h2>
               <p className="market-description">{listing.description}</p>
             </section>
             <dl className="facts-table">
@@ -415,7 +415,7 @@ export function ExchangePanel({
   const state = exchange.data;
   return (
     <section className="market-exchange" aria-label="Exchange completion">
-      <h3>Exchange completion</h3>
+      <h2 className="market-subheading">Exchange completion</h2>
       <Notice error={exchange.error || error} />
       {status && <p className="notice success" role="status">{status}</p>}
       {state && (

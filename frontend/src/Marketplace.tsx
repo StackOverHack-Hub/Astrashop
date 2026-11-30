@@ -97,7 +97,7 @@ function ListingEditor({ listing, close, saved }: { listing?: OwnedListing; clos
   return (
     <section className="panel market-panel" aria-labelledby="listing-editor">
       <p className="section-kicker">Selling</p>
-      <h2 id="listing-editor">{listing ? 'Edit listing' : 'Post a listing'}</h2>
+      <h1 id="listing-editor">{listing ? 'Edit listing' : 'Post a listing'}</h1>
       <form className="stack-form" onSubmit={(event) => void submit(event)}>
         <fieldset disabled={busy || !!draft.attempt}>
           <label>Category<select className="field-control" value={kind} disabled={!!listing} onChange={(event) => update({ kind: event.target.value as Kind })}>
@@ -161,7 +161,7 @@ function ListingAction({ listing, type, close, opened }: {
   return (
     <section className="panel market-panel">
       <p className="section-kicker">{type === 'contact' ? 'Buying' : 'Listing report'}</p>
-      <h2>{type === 'contact' ? 'Contact the seller' : 'Report listing'}</h2>
+      <h1>{type === 'contact' ? 'Contact the seller' : 'Report listing'}</h1>
       <p className="hint">{listing.title}</p>
       {reported ? <p className="notice success" role="status">Report sent for review.</p> : (
         <form className="stack-form" onSubmit={(event) => void submit(event)}>
@@ -231,7 +231,7 @@ function Conversation({
       <div className="panel-head panel-head-split">
         <div>
           <p className="section-kicker">{thread.asSeller ? 'Selling conversation' : 'Buying conversation'}</p>
-          <h2 id="thread-title">{thread.title}</h2>
+          <h1 id="thread-title">{thread.title}</h1>
         </div>
         <div className="market-actions">
           <button type="button" className="btn btn-outline btn-sm" disabled={page.busy} onClick={() => void page.refresh()}>Refresh</button>
@@ -429,11 +429,11 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
       {status && <p className="notice success" role="status">{status}</p>}
       <Notice error={error} />
 
-      {!detail && !editor && !action && !thread && (['mine', 'saved', 'inbox'].includes(view) || (!member && view === 'profile')) && (
+      {!detail && !editor && !action && !thread && ['mine', 'saved', 'inbox', 'profile'].includes(view) && (
         <header className="section-head">
           <div>
             <p className="section-kicker">{view === 'mine' ? 'Selling' : view === 'saved' ? 'Buying' : view === 'inbox' ? 'Messages' : 'Account'}</p>
-            <h2>{view === 'mine' ? 'Your listings' : view === 'saved' ? 'Saved offers' : view === 'profile' ? 'Your profile' : 'Your inbox'}</h2>
+            <h1>{view === 'mine' ? 'Your listings' : view === 'saved' ? 'Saved offers' : view === 'profile' ? 'Your profile' : 'Your inbox'}</h1>
             <p className="hint">{view === 'mine' ? 'Edit your offers and manage their availability.'
               : view === 'saved' ? 'Offers you kept for later, with their current availability.' : view === 'profile'
                 ? 'How you appear to other campus members.' : 'Private conversations, labelled by your role in each exchange.'}</p>
@@ -526,7 +526,7 @@ function Workspace({ member, login }: { member: boolean; login: () => void }) {
         </>
       ) : !member ? (
         <section className="panel market-panel empty-panel" aria-label="Campus sign-in required">
-          <h3>Sign in to continue</h3>
+          <h2>Sign in to continue</h2>
           <p className="hint">{demoMode ? 'Choose a demo account from the top-right Account menu to access this view.' : 'Use your campus account to access your listings, saved offers, profile, and messages.'}</p>
           {!demoMode && <button type="button" className="btn btn-primary" onClick={login}>Campus sign-in</button>}
         </section>

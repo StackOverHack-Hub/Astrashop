@@ -111,7 +111,7 @@ time { font-variant-numeric: tabular-nums; }
 .btn-outline { background: transparent; color: var(--teal); border-color: var(--border-strong); }
 .btn-outline:hover:not(:disabled) { background: var(--cream-elevated); border-color: var(--teal); color: var(--teal-deep); }
 .btn-accent { background: var(--tangerine); color: var(--ink); border-color: var(--tangerine); }
-.btn-accent:hover:not(:disabled) { background: var(--tangerine-deep); border-color: var(--tangerine-deep); color: var(--surface-white); }
+.btn-accent:hover:not(:disabled) { background: var(--tangerine-deep); border-color: var(--tangerine-deep); color: var(--ink); }
 .btn-danger { background: var(--danger); color: var(--surface-white); border-color: var(--danger); }
 .btn-danger:hover:not(:disabled) { background: #891F1A; border-color: #891F1A; }
 
@@ -218,13 +218,15 @@ textarea.field-control { min-height: 96px; resize: vertical; }
   background: var(--surface-white);
 }
 .panel-head { margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
-.panel-head h2, .panel-head h3 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; letter-spacing: -.015em; }
+.panel-head h1, .panel-head h2, .panel-head h3 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; letter-spacing: -.015em; }
 .panel-head-split { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
 .section-head {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--sp-3);
   margin-bottom: var(--sp-6); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border);
 }
-.section-head h2, .section-head h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
+.section-head h1, .section-head h2, .section-head h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; }
+.market-panel > h1 { font-size: 1.5em; }
+.market-subheading { font-size: 1.17em; }
 .empty-panel {
   padding: var(--sp-6); border: 1px dashed var(--border-strong); border-radius: var(--radius-card);
   background: var(--cream-elevated); color: var(--ink-muted); display: grid; gap: var(--sp-3); justify-items: start;
@@ -537,7 +539,7 @@ textarea.field-control { min-height: 96px; resize: vertical; }
   padding: var(--sp-6); background: var(--teal); color: var(--cream);
 }
 .sidebar-brand { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-4); border-bottom: 1px solid rgb(245 238 220 / .18); }
-.sidebar-kicker { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tangerine); }
+.sidebar-kicker { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #ffbf99; }
 .sidebar-shop-name { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; line-height: 1.2; color: var(--cream); }
 .sidebar-role-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .sidebar-shop-picker { display: grid; gap: var(--sp-1); font-size: .8rem; color: rgb(245 238 220 / .85); }
@@ -553,7 +555,7 @@ textarea.field-control { min-height: 96px; resize: vertical; }
   background: rgb(245 238 220 / .14); color: var(--cream); font-weight: 600; border-left-color: var(--tangerine);
 }
 .sidebar-footer { margin-top: auto; padding-top: var(--sp-4); border-top: 1px solid rgb(245 238 220 / .18); }
-.sidebar-note { font-size: .8rem; color: rgb(245 238 220 / .74); line-height: 1.45; }
+.sidebar-note { font-size: .8rem; color: rgb(245 238 220 / .85); line-height: 1.45; }
 
 .admin-workspace {
   padding: var(--sp-8) clamp(var(--sp-4), 3vw, var(--sp-12));
