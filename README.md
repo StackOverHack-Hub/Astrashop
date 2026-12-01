@@ -8,7 +8,7 @@ A student searches the shop's items, checks availability and hours, and reserves
 
 The shop counter has separate sections for pickups, shelf counts, and pilot numbers. The dashboard tracks reservation outcomes and the time from reservation to set-aside or collection. Use the [pilot measurement sheet](docs/pilot/measurement.md) to record the student’s start time, their deadline, and baseline attempts.
 
-Built for Techfest IIT Bombay "Campus to Cloud", Round 1. Plan and research: [docs/astrashop-mvp](docs/astrashop-mvp/).
+Plan and research: [docs/astrashop-mvp](docs/astrashop-mvp/).
 
 ## Architecture
 
@@ -311,7 +311,7 @@ To change the backend later, run `sam deploy` again from `backend/`. To change t
 - **Upgrading an existing stack:** this version adds one index to each existing table and creates the Tenancy table. CloudFormation adds only one index per table per deploy, so add any later index in a deploy of its own. Run `migrate-tenancy.mjs` right after the deploy.
 
 ### Cost and cleanup
-Requests are pay-per-use and fit the AWS Free Tier at pilot traffic. Point-in-time recovery and stored logs bill per GB-month, which is cents for this data, and retained tables keep billing after `sam delete` until you delete them. On day one, check **Billing → Free Tier** and create a monthly **Budget** alert (for example $5). Keep the stack up through Demo Day (17 Dec). To remove the backend afterwards:
+Requests are pay-per-use and fit the AWS Free Tier at pilot traffic. Point-in-time recovery and stored logs bill per GB-month, which is cents for this data, and retained tables keep billing after `sam delete` until you delete them. On day one, check **Billing → Free Tier** and create a monthly **Budget** alert (for example $5). To remove the backend:
 
 ```bash
 cd backend && sam delete
